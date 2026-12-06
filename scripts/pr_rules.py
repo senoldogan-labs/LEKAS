@@ -2,7 +2,7 @@
 
 - the title is a Conventional Commit (the squash commit takes it)
 - at most 400 changed lines, generated files excluded
-- at most 5 open `feat` pull requests at once (lead plus up to four cloud agents)
+- at most 5 open `feat` pull requests at once (lead plus up to five cloud agents)
 - the net line count goes into the job summary
 
 Usage in CI: uv run python scripts/pr_rules.py <repo> <pr-number>   (needs `gh` with GH_TOKEN)
@@ -20,7 +20,7 @@ from pydantic import BaseModel, TypeAdapter
 TITLE = re.compile(r"^(feat|fix|perf|refactor|test|docs|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: \S.*$")
 GENERATED = ("openapi.json", "uv.lock", "Package.resolved")
 MAX_CHANGED_LINES = 400
-MAX_OPEN_FEATURES = 5
+MAX_OPEN_FEATURES = 6
 
 
 @dataclass(frozen=True)
