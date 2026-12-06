@@ -33,6 +33,8 @@ class ToolEvent(BaseModel):
     tool_id: str
     tool: str
     summary: str
+    label: str | None = None  # the Turkish line of the call ("Sayfa açılıyor"); None in runs recorded before it
+    target: str | None = None  # the host or app the call acts on, when known and safe to show
 
 
 class ToolDoneEvent(BaseModel):
