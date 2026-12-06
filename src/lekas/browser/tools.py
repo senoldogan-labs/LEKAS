@@ -12,7 +12,7 @@ from lekas.browser.reading import read_text, run_script, screenshot_jpeg
 from lekas.browser.session import BrowserSession
 from lekas.core.act import ActInput
 from lekas.core.browser import OpenInput, SnapshotInput, page_view_text
-from lekas.core.reading import EvalInput, ReadTextInput, ScreenshotInput, TabsInput
+from lekas.core.reading import EvalInput, ReadTextInput, ScreenshotInput, TabsInput, WaitInput
 
 type ToolArgs = Mapping[str, object]
 type ToolResult = dict[str, object]
@@ -38,6 +38,10 @@ EVAL_HELP = (
     "Run JavaScript in the page and get its result as JSON; requests it sends are listed. Prefer act and read_text."
 )
 TABS_HELP = "List this run's tabs (popups it opened included), switch to one, or close one."
+WAIT_HELP = (
+    "Wait for what the page does, then get what changed: the URL changes, an element (by ref) is gone, an element "
+    "with an exact text appears, or the page goes quiet. Do not guess a thank-you text: wait for the form to be gone."
+)
 
 
 def text_result(text: str) -> ToolResult:
@@ -67,7 +71,7 @@ def browser_tools(session: BrowserSession) -> list[BrowserTool]:
 
 
 def _page_tools(session: BrowserSession) -> list[BrowserTool]:
-    """The tools that load a page or act on it."""
+    """The tools that load a page, act on it or wait for it."""
 
     async def open_page(args: OpenInput) -> ToolResult:
         return text_result(page_view_text(await session.open(args.url, args.tab)))
@@ -78,10 +82,14 @@ def _page_tools(session: BrowserSession) -> list[BrowserTool]:
     async def act(args: ActInput) -> ToolResult:
         return text_result(await session.act(args.steps, args.tab))
 
+    async def wait(args: WaitInput) -> ToolResult:
+        return text_result(await session.wait_for(args))
+
     return [
         make_tool("browser_act", ACT_HELP, ActInput, act),
         make_tool("browser_open", OPEN_HELP, OpenInput, open_page),
         make_tool("browser_snapshot", SNAPSHOT_HELP, SnapshotInput, snapshot),
+        make_tool("browser_wait_for", WAIT_HELP, WaitInput, wait),
     ]
 
 
