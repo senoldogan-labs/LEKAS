@@ -80,3 +80,10 @@ let daemonStream = """
     let events = try parser.feed(frame).map(numberedRunEvent(from:))
     #expect(events.map(\.event) == [.status(text: "Sayfa açılıyor", target: "duunitori.fi")])
 }
+
+@Test func aMessageTakenInAndOneDroppedDecode() throws {
+    let taken = ServerSentEvent(event: "steered", data: #"{"kind":"steered","text":"Sadece Oulu"}"#, id: "9")
+    let dropped = ServerSentEvent(event: "steer_dropped", data: #"{"kind":"steer_dropped","text":"Bir de Kemi"}"#, id: "12")
+    #expect(try numberedRunEvent(from: taken) == NumberedRunEvent(seq: 9, event: .steered(text: "Sadece Oulu")))
+    #expect(try numberedRunEvent(from: dropped) == NumberedRunEvent(seq: 12, event: .steerDropped(text: "Bir de Kemi")))
+}

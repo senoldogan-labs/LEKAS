@@ -35,6 +35,10 @@ public enum RunEvent: Equatable, Sendable, Decodable {
     /// The owner gave the browser back and the agent carries on.
     case released
     /// The run ended.
+    /// The engine took in a message the owner sent while the run worked (`POST /runs/{id}/messages`).
+    case steered(text: String)
+    /// A message the owner sent that the run ended before taking in.
+    case steerDropped(text: String)
     case finished(RunFinished)
 
     enum CodingKeys: String, CodingKey {
@@ -62,6 +66,8 @@ public enum RunEvent: Equatable, Sendable, Decodable {
         case "limit": self = .limit(resetsAt: try fields.decodeIfPresent(Int.self, forKey: .resetsAt))
         case "held": self = .held
         case "released": self = .released
+        case "steered": self = .steered(text: try fields.decode(String.self, forKey: .text))
+        case "steer_dropped": self = .steerDropped(text: try fields.decode(String.self, forKey: .text))
         case "finished": self = .finished(try RunFinished(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(
