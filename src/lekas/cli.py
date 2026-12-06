@@ -5,11 +5,14 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import get_args
 
 import uvicorn
 
 from lekas.browser.shared import SharedChrome
+from lekas.core.evals import Tag
 from lekas.engine.tools import tool_runner
+from lekas.evals.command import EvalArguments, run_eval
 from lekas.server.app import create_app
 from lekas.server.hub import Runner
 from lekas.store.memory import MemoryStore
@@ -47,7 +50,7 @@ def serve(host: str, port: int) -> None:
     uvicorn.run(create_app(home, engine_runner(home)), host=host, port=port)
 
 
-class Arguments(argparse.Namespace):
+class Arguments(EvalArguments):
     """The parsed command line, typed."""
 
     command: str
@@ -63,8 +66,23 @@ def main() -> None:
     serve_parser.add_argument("--host", default="127.0.0.1")
     serve_parser.add_argument("--port", type=int, default=8780)  # Dot still holds 8765
     commands.add_parser("openapi", help="print the API contract")
+    eval_parser = commands.add_parser("eval", help="run the live eval scenarios against a daemon")
+    eval_parser.add_argument("--daemon", default="http://127.0.0.1:8780")
+    eval_parser.add_argument("--scenarios", type=Path, default=Path("evals"))
+    eval_parser.add_argument("--tag", choices=get_args(Tag))
+    eval_parser.add_argument("--repeat", type=int, default=1)
+    eval_parser.add_argument("--out", type=Path)
+    eval_parser.add_argument("--baseline", type=Path)
+    eval_parser.add_argument(
+        "--ratio", type=float, default=1.25, help="a median this many times the baseline's regresses"
+    )
+    eval_parser.add_argument(
+        "--timeout", type=float, default=300, help="seconds a scenario may run before it is stopped"
+    )
     args = parser.parse_args(namespace=Arguments())
     if args.command == "serve":
         serve(args.host, args.port)
+    elif args.command == "eval":
+        sys.exit(run_eval(args))
     else:
         sys.stdout.write(openapi_json())

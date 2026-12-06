@@ -179,12 +179,14 @@ def test_compare_flags_a_new_failure_and_growth_but_not_noise() -> None:
         run_of("slow", seconds=10.0, turns=2),
         run_of("broke", seconds=10.0, turns=2),
         run_of("same", seconds=10.0, turns=2, failed="at most 4 turns"),
+        run_of("tiny", seconds=0.01, turns=2),
     )
     now = report_of(
         run_of("slow", seconds=13.0, turns=3),
         run_of("broke", seconds=10.0, turns=2, failed="no tool call failed"),
         run_of("same", seconds=11.0, turns=2, failed="at most 4 turns"),
         run_of("fresh", seconds=99.0, turns=9),
+        run_of("tiny", seconds=0.04, turns=2),  # four times slower, but by 0.03 s: noise
     )
     found = {r.scenario: r.reasons for r in compare(base, now, 1.25)}
     assert found == {

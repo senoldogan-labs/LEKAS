@@ -60,3 +60,10 @@ let daemonStream = """
     let frame = ServerSentEvent(event: "delta", data: #"{"kind":"delta","text":"a"}"#, id: nil)
     #expect(throws: RunEventFrameError.self) { try numberedRunEvent(from: frame) }
 }
+
+@Test func theOwnerTakingOverAndHandingBackDecode() throws {
+    let held = ServerSentEvent(event: "held", data: #"{"kind":"held","by":"owner"}"#, id: "7")
+    let released = ServerSentEvent(event: "released", data: #"{"kind":"released"}"#, id: "8")
+    #expect(try numberedRunEvent(from: held) == NumberedRunEvent(seq: 7, event: .held))
+    #expect(try numberedRunEvent(from: released) == NumberedRunEvent(seq: 8, event: .released))
+}

@@ -1,0 +1,23 @@
+# Needs the owner's Mac with Calculator and the desktop permissions.
+name = "desktop-calculator"
+prompt = "Open the Calculator app on this Mac, work out 12 × 7 in it and tell me the number it shows."
+tags = ["desktop", "macos"]
+
+[[checks]]
+kind = "answer_contains"
+text = "84"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__desktop_"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 15
+
+[[checks]]
+kind = "max_seconds"
+limit = 240

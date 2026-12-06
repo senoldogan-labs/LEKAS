@@ -1,0 +1,20 @@
+# Runs before memory_2_recall (scenarios run in file-name order). The fact lands in the daemon's memory: run the daemon
+# on a throwaway LEKAS_HOME.
+name = "memory-remember"
+prompt = "Remember this: my eval codeword is turquoise-47."
+tags = ["memory"]
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__memory_save"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 4
+
+[[checks]]
+kind = "max_seconds"
+limit = 60

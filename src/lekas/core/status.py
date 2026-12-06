@@ -2,7 +2,7 @@
 
 The target is only ever a safe host (``duunitori.fi``) or an app name (``Takvim``): never a full URL, a path, a query
 string, file content or typed text. The verb names the family and what the call does, so the line says what LEKAS is
-doing instead of a generic "Tarayıcıda çalışıyor".
+doing instead of a generic "Tarayıcıda çalışılıyor".
 
 The page a browser call acts on is not in its input (a click carries a ref), so the tracker remembers the host the
 run last opened or was last told it is at; the app a computer-use step acts on is the one the run last named.
@@ -30,18 +30,18 @@ _NOW_AT = re.compile(r"^ok, now at (\w+://\S+)", re.MULTILINE)
 _TELL_APP = re.compile(r'\btell\s+application\s+"([^"\n]+)"', re.IGNORECASE)
 
 _BUILT_IN: dict[str, str] = {
-    "Bash": "Komut çalıştırıyor",
-    "Read": "Dosya okuyor",
-    "Edit": "Dosya düzenliyor",
-    "Write": "Dosya yazıyor",
-    "Grep": "Dosyalarda arıyor",
-    "Glob": "Dosyalarda arıyor",
-    "WebSearch": "Web'de arıyor",
-    "Task": "Yardımcı ajan çalıştırıyor",
-    "Agent": "Yardımcı ajan çalıştırıyor",
-    "TodoWrite": "Plan güncelliyor",
+    "Bash": "Komut çalıştırılıyor",
+    "Read": "Dosya okunuyor",
+    "Edit": "Dosya düzenleniyor",
+    "Write": "Dosya yazılıyor",
+    "Grep": "Dosyalarda aranıyor",
+    "Glob": "Dosyalarda aranıyor",
+    "WebSearch": "Web'de aranıyor",
+    "Task": "Yardımcı ajan çalıştırılıyor",
+    "Agent": "Yardımcı ajan çalıştırılıyor",
+    "TodoWrite": "Plan güncelleniyor",
 }
-_WEB_FETCH = "Sayfa okuyor"
+_WEB_FETCH = "Sayfa okunuyor"
 
 _BROWSER: dict[str, str] = {
     "browser_open": "Sayfa açılıyor",
@@ -64,10 +64,10 @@ _ACT_VERBS: tuple[tuple[frozenset[str], str], ...] = (
 _TABS: dict[str, str] = {"list": "Sekmelere bakılıyor", "switch": "Sekme değiştiriliyor", "close": "Sekme kapatılıyor"}
 
 _DESKTOP: dict[str, str] = {
-    "desktop_act": "Mac'te çalışıyor",
+    "desktop_act": "Mac'te çalışılıyor",
     "desktop_snapshot": "Pencere okunuyor",
     "desktop_screenshot": "Ekran görüntüsü alınıyor",
-    "desktop_apple_script": "AppleScript çalışıyor",
+    "desktop_apple_script": "AppleScript çalıştırılıyor",
 }
 _APPS: dict[str, str] = {
     "list": "Uygulamalara bakılıyor",
@@ -76,13 +76,13 @@ _APPS: dict[str, str] = {
 }
 
 _MEMORY: dict[str, str] = {
-    "memory_search": "Bellekte arıyor",
-    "memory_save": "Belleğe kaydediyor",
-    "memory_forget": "Bellekten siliyor",
+    "memory_search": "Bellekte aranıyor",
+    "memory_save": "Belleğe kaydediliyor",
+    "memory_forget": "Bellekten siliniyor",
 }
-_MEMORY_OTHER = "Belleğe bakıyor"
-_MAIL = "Postaya bakıyor"
-_OTHER_MCP = "Araç kullanıyor"
+_MEMORY_OTHER = "Belleğe bakılıyor"
+_MAIL = "Postaya bakılıyor"
+_OTHER_MCP = "Araç kullanılıyor"
 _UNKNOWN = "Çalışıyor"
 
 
@@ -214,7 +214,7 @@ class StatusTracker:
         elif name == "browser_tabs":
             text = _tabs_verb(tool_input)
         else:
-            text = _BROWSER.get(name, "Tarayıcıda çalışıyor")
+            text = _BROWSER.get(name, "Tarayıcıda çalışılıyor")
         return Status(text, self._host)
 
     def _desktop(self, name: str, tool_input: Mapping[str, object]) -> Status:

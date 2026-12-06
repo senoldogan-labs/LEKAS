@@ -44,12 +44,12 @@ One code path: `NavigationSplitView` with `preferredCompactColumn = .detail`.
 | Hover (Mac) | `bg.raised` at 60 %, 0.12 s |
 | Pressed (iPhone) | `bg.raised` |
 | Selected | `signal.selectionFill`; title and detail stay ink (signals shown as dots only, see tokens.md) |
-| Selected, window not key | `#000000` 6 % / `#FFFFFF` 6 % |
-| Keyboard focus | System focus ring, `signal.selection` |
+| Selected, window not key | `ink.primary` at 5 % (half of `signal.selectionFill`) |
+| Keyboard focus | System focus ring, `accent` (ink, via `AccentColor`) |
 | Run running | Leading static face 14 in the current pose (no loop in the sidebar); detail = status text, e.g. `Tarayıcıda çalışıyor` |
 | Run waiting | 6 pt `signal.waiting` dot; detail `Seni bekliyor` |
 | Run failed | 6 pt `signal.error` dot; detail `Başarısız · <reason>` |
-| Unread | 6 pt `signal.selection` dot; title Medium |
+| Unread | 6 pt `ink.primary` dot; title Medium |
 | Done and read | No glyph; runs older than 7 days fold under `Daha eski` (system collapsible section) |
 
 ## Messages
@@ -143,7 +143,7 @@ Symbols: browser `globe`, search `magnifyingglass`, Mac app `macwindow`, termina
 | Done | `checkmark`, `ink.secondary` (replace transition) | past sentence, `ink.secondary` | optional |
 | Failed | `exclamationmark.triangle.fill`, `signal.error` | sentence of what failed, `ink.primary` | short reason (`zaman aşımı`) |
 | Waiting | `hand.raised.fill`, `signal.waiting` | `ink.primary` | — |
-| Pressed | + `#000000` 8 % / `#FFFFFF` 10 % overlay | | |
+| Pressed | + `ink.primary` 8 % / 10 % overlay (light / dark) | | |
 | Hover (Mac) | + 4 % overlay; tooltip with the full URL or command after 0.6 s | | |
 
 Collapse rule: more than 3 consecutive done chips become one chip `n adım` with `chevron.down` (trailing, 11 / 10)
@@ -250,7 +250,7 @@ price drop is `▼ 18 €` in green; with no judgement the number and glyph are 
 |---|---|
 | Title | The remembered fact, row title role, max 3 lines |
 | Detail | caption `ink.secondary`: source and date, `Sohbetten · 4 Ara` |
-| New (first 24 h) | 6 pt `signal.selection` dot leading, title Medium |
+| New (first 24 h) | 6 pt `ink.primary` dot leading, title Medium |
 | Actions | iPhone swipe: `Düzenle`, `Unut` (destructive role); Mac context menu, plus a trailing `trash` glyph on hover |
 | Editing | Inline `TextField`, `hairline.strong` border, radius 12 / 7; `Kaydet` / `Vazgeç` |
 | List | `.searchable` (`Bellekte ara`); source filter as a toolbar menu, not segmented pills |
@@ -280,6 +280,26 @@ width 640, toolbar panes `Genel`, `Modeller`, `İzinler`, `Kanallar`, `Gelişmi�
 | Text field | trailing-aligned value; secrets as `SecureField` |
 | Destructive | `signal.error` text, alone in the last section, confirmation dialog |
 | Info | `.footnote` section footer, `ink.secondary` |
+
+## Icons
+
+Every glyph LEKAS draws (toolbars, menus, popovers, context menus, swipe actions, chips, rows, buttons) is an SF
+Symbol, so it matches the system on iPhone and Mac and scales with the text.
+
+- SF Symbols only. A glyph SF Symbols lacks is drawn as SVG, exported as a custom SF Symbol template and added to
+  the asset catalogue (`Image("name")` with symbol rendering). No emoji, no bitmaps (PNG/PDF glyphs), no
+  third-party icon fonts or icon packages.
+- Rendering `.monochrome` or `.hierarchical`, in ink colours (`ink.primary`, `ink.secondary`, `ink.disabled`,
+  `onAccent`). Never `.multicolor` or `.palette` with hues. The only hued glyphs are the state glyphs in tokens.md
+  (State redundancy): `hand.raised.fill` in `signal.waiting`, `exclamationmark.triangle.fill` in `signal.error`, the
+  ▲/▼ data glyphs in `data.positive` / `data.negative`.
+- Size and weight follow the adjacent text: set the font on the symbol (or inherit it) and use `.imageScale`
+  (`.small`, `.medium`, `.large`) instead of fixed frames; the symbol weight matches the label's weight. Variants
+  (`.fill`, `.circle`) through `.symbolVariant`, and the system's own variant choice in toolbars, tab-like lists and
+  swipe actions is kept.
+- Menus and popovers use `Label(title, systemImage:)`, so the system places and sizes the glyph; no coloured tiles
+  behind glyphs (Settings rows included).
+- The face is LEKAS's mark, not an icon: it is a drawn `Shape` and appears only where this file says.
 
 ## Empty states
 
@@ -386,12 +406,12 @@ Icon Composer, layered, iOS 26+ / macOS 26+.
 
 | Layer / variant | Spec |
 |---|---|
-| Background | Flat graphite `#1C1C1E`, no gradient, matte |
-| Foreground | The face's two eyes in `#F5F5F7` (15.63:1); the icon shape is the face's tile, so the icon is the face |
+| Background | Flat Graphite-900 `#1F1E1C`, no gradient, matte |
+| Foreground | The face's two eyes in Paper-50 `#F3F1EC` (14.76:1); the icon shape is the face's tile, so the icon is the face |
 | Geometry (1024 canvas) | Eyes 112 × 225 (22 % of the height), corner radius 56, centres x 362 and 662, y 474 |
 | Glass | On the foreground layer only (specular edge on the eyes) |
 | Dark | Same as default |
-| Light | Background `#F5F5F7`, eyes `#1C1C1E` |
+| Light | Background Paper-50 `#F3F1EC`, eyes Graphite-900 `#1F1E1C` |
 | Tinted, Clear | System, from the layers |
 | Small sizes (Mac 16, 32) | Eyes 131 wide (3.5 units) so they do not dissolve |
 
