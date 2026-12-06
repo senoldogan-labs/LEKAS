@@ -8,9 +8,10 @@ from claude_agent_sdk import SdkMcpTool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from lekas.core.act import AnyStep
-from lekas.core.desktop import Rect, Window, picture_text
+from lekas.core.desktop import DesktopError, Rect, Window, picture_text
 from lekas.desktop import capture
 from lekas.desktop.act import run_steps
+from lekas.desktop.apps import apple_script, apps_text, bring_forward, open_in_background
 from lekas.desktop.session import DesktopSession, snapshot_text, take_snapshot
 
 type DesktopTool = SdkMcpTool[dict[str, JsonValue]]
@@ -73,6 +74,36 @@ class ActInput(BaseModel):
     steps: list[AnyStep] = Field(min_length=1, max_length=20, description="Steps, done in order.")
 
 
+class AppsInput(BaseModel):
+    """What desktop_apps takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    do: Literal["list", "open", "activate"] = Field(
+        description="list: apps with windows; open: start in the background, no focus taken; activate: bring forward."
+    )
+    name: str | None = Field(default=None, description="App name or bundle id, for open and activate.")
+
+
+class AppleScriptInput(BaseModel):
+    """What apple_script takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    script: str = Field(min_length=1, description="AppleScript source, run with osascript.")
+    timeout_s: float = Field(default=30, gt=0, le=300)
+
+
+def apps(request: AppsInput) -> ToolResult:
+    """List apps with windows, or open or activate one and name its window."""
+    if request.do == "list":
+        return ToolResult(content=[TextContent(text=apps_text())])
+    if not request.name:
+        raise DesktopError(f"desktop_apps {request.do} needs a name")
+    window = bring_forward(request.name) if request.do == "activate" else open_in_background(request.name)
+    return ToolResult(content=[TextContent(text=f'{window.app} (pid {window.pid}) window "{window.title}" is open')])
+
+
 def screenshot(request: ScreenshotInput) -> ToolResult:
     """A screenshot as an MCP image plus one line that maps its pixels to screen points."""
     x, y, width, height = request.x, request.y, request.width, request.height
@@ -93,6 +124,17 @@ async def _screenshot(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return result.model_dump(mode="json")
 
 
+async def _apps(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    result = await asyncio.to_thread(apps, AppsInput.model_validate(arguments))
+    return result.model_dump(mode="json")
+
+
+async def _apple_script(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+    request = AppleScriptInput.model_validate(arguments)
+    output = await asyncio.to_thread(apple_script, request.script, request.timeout_s)
+    return ToolResult(content=[TextContent(text=output or "(no output)")]).model_dump(mode="json")
+
+
 def desktop_tools(session: DesktopSession) -> list[DesktopTool]:
     """LEKAS's computer-use tools for the in-process MCP server; ``session`` is the run's own."""
 
@@ -106,6 +148,20 @@ def desktop_tools(session: DesktopSession) -> list[DesktopTool]:
         return ToolResult(content=[TextContent(text=text)]).model_dump(mode="json")
 
     return [
+        SdkMcpTool(
+            name="desktop_apps",
+            description="List the apps that have windows, open an app in the background (the owner keeps focus), or "
+            "bring one forward (only when a step needs the real pointer).",
+            input_schema=AppsInput.model_json_schema(),
+            handler=_apps,
+        ),
+        SdkMcpTool(
+            name="apple_script",
+            description="Run AppleScript with osascript and return its output; best for apps with a scripting "
+            "dictionary (Mail, Notes, Finder, Music). Never quit TextEdit: its restore sheet can delete documents.",
+            input_schema=AppleScriptInput.model_json_schema(),
+            handler=_apple_script,
+        ),
         SdkMcpTool(
             name="desktop_act",
             description="Do steps in the app of the last desktop_snapshot, by ref: press, set_value, type (text), keys "

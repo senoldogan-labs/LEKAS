@@ -1,6 +1,6 @@
 """Pure parts of computer use: app names and screenshot geometry."""
 
-from lekas.core.desktop import Picture, Rect, names_match, picture_text
+from lekas.core.desktop import Picture, Rect, is_bundle_id, names_match, picture_text
 
 
 def test_names_match_shown_name_bundle_name_or_id() -> None:
@@ -16,3 +16,9 @@ def test_picture_text_maps_pixels_to_points() -> None:
     assert picture_text("w", picture) == (
         "w at (1044,275) 230x408 pt; image 460x816 px; screen point = (1044 + px*0.5, 275 + py*0.5)"
     )
+
+
+def test_is_bundle_id_tells_ids_from_names() -> None:
+    assert is_bundle_id("com.apple.calculator")
+    assert not is_bundle_id("Calculator")
+    assert not is_bundle_id("Hesap Makinesi")

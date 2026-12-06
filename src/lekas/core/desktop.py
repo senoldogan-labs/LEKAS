@@ -1,6 +1,10 @@
 """Pure parts of computer use: the shapes of windows and screenshots, and app-name matching."""
 
+import re
+
 from pydantic import BaseModel, ConfigDict
+
+BUNDLE_ID = re.compile(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+){2,}")
 
 
 class DesktopError(RuntimeError):
@@ -44,6 +48,11 @@ def names_match(query: str, names: tuple[str, ...]) -> bool:
     """Whether ``query`` names an app known by ``names`` (its shown name, bundle file name or bundle id)."""
     wanted = query.casefold().removesuffix(".app")
     return any(name.casefold().removesuffix(".app") == wanted for name in names if name)
+
+
+def is_bundle_id(name: str) -> bool:
+    """Whether ``name`` is a bundle id (``com.apple.calculator``) rather than an app name."""
+    return BUNDLE_ID.fullmatch(name) is not None
 
 
 def picture_text(where: str, picture: Picture) -> str:
