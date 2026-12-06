@@ -1,0 +1,111 @@
+"""One run's view of the browser: the tabs it opened, and the outline of each.
+
+A run closes only the tabs it opened; the owner's other tabs in the same profile are never touched.
+"""
+
+import contextlib
+import itertools
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from playwright.async_api import BrowserContext, Page
+from playwright.async_api import TimeoutError as PlaywrightTimeout
+
+from lekas.core.browser import PageView
+from lekas.core.outline import Outline, fit_outline, outline_lines, parse_snapshot
+
+_SCHEMES = frozenset({"http", "https", "file", "about"})
+
+
+class UnknownTabError(LookupError):
+    """A tool named a tab this run did not open, or one that has closed."""
+
+
+class BadUrlError(ValueError):
+    """A URL a tool may not open: relative, or of a scheme the browser tools do not serve."""
+
+
+class SnapshotTimeoutError(TimeoutError):
+    """Even the partial outline of a page did not finish in time."""
+
+
+@dataclass(frozen=True, slots=True)
+class Limits:
+    """How long the browser may take and how much text an outline may hold."""
+
+    outline_chars: int  # the budget of one outline; the main token cost of every browser step
+    snapshot_ms: float  # the full snapshot's time limit before the partial one is taken
+    partial_depth: int  # how many levels the partial snapshot of a heavy page keeps
+    load_ms: float  # how long opening waits for the page's load event after its DOM is ready
+
+
+class BrowserSession:
+    """The tabs one run opened in a browser context, by short ids (``t1``, ``t2`` …)."""
+
+    def __init__(self, context: BrowserContext, limits: Limits) -> None:
+        self._context = context
+        self._limits = limits
+        self._tabs: dict[str, Page] = {}
+        self._ids = (f"t{n}" for n in itertools.count(1))
+        self._last: str | None = None
+
+    def page(self, tab: str | None) -> tuple[str, Page]:
+        """The tab of the given id, or the tab used last; raises when there is none."""
+        tab_id = tab or self._last
+        page = self._tabs.get(tab_id) if tab_id is not None else None
+        if tab_id is None or page is None or page.is_closed():
+            message = f"no open tab {tab_id!r} in this run; open tabs: {sorted(self._open_ids())}"
+            raise UnknownTabError(message)
+        self._last = tab_id
+        return tab_id, page
+
+    def _open_ids(self) -> list[str]:
+        return [tab_id for tab_id, page in self._tabs.items() if not page.is_closed()]
+
+    async def open(self, url: str, tab: str | None) -> PageView:
+        """Load ``url`` in a new tab (or the given one) and return its outline in the same result."""
+        if urlsplit(url).scheme not in _SCHEMES:
+            message = f"cannot open {url!r}: give an absolute http(s) URL"
+            raise BadUrlError(message)
+        if tab is None:
+            tab_id, page = next(self._ids), await self._context.new_page()
+            self._tabs[tab_id] = page
+            self._last = tab_id
+        else:
+            tab_id, page = self.page(tab)
+        await page.goto(url, wait_until="domcontentloaded")
+        # A page still loading images or ads after load_ms is read as it is: its DOM is ready.
+        with contextlib.suppress(PlaywrightTimeout):
+            await page.wait_for_load_state("load", timeout=self._limits.load_ms)
+        return await self.view(tab_id)
+
+    async def view(self, tab: str | None) -> PageView:
+        """The tab's current outline, partial on a page too heavy for a full snapshot in time."""
+        tab_id, page = self.page(tab)
+        partial = False
+        try:
+            snapshot = await page.aria_snapshot(mode="ai", boxes=True, timeout=self._limits.snapshot_ms)
+        except PlaywrightTimeout:
+            partial = True
+            snapshot = await self._partial(page)
+        height = float(str(await page.evaluate("String(innerHeight)")))  # pyright: ignore[reportAny] -- a JS string
+        outline: Outline = fit_outline(outline_lines(parse_snapshot(snapshot)), self._limits.outline_chars, height)
+        return PageView(tab=tab_id, url=page.url, title=await page.title(), outline=outline.text, partial=partial)
+
+    async def _partial(self, page: Page) -> str:
+        try:
+            return await page.locator("body").aria_snapshot(
+                mode="ai", boxes=True, depth=self._limits.partial_depth, timeout=self._limits.snapshot_ms
+            )
+        except PlaywrightTimeout as error:
+            limits = self._limits
+            message = f"{page.url}: no outline in {limits.snapshot_ms:.0f} ms, even at depth {limits.partial_depth}"
+            raise SnapshotTimeoutError(message) from error
+
+    async def close(self) -> None:
+        """Close every tab this run opened, and only those."""
+        for page in self._tabs.values():
+            if not page.is_closed():
+                await page.close()
+        self._tabs.clear()
+        self._last = None
