@@ -11,9 +11,11 @@ import pytest
 
 from lekas.core.desktop import Window
 from lekas.desktop import capture, tools
+from lekas.desktop.act import run_steps
 from lekas.desktop.session import DesktopSession
 
 pytestmark = pytest.mark.macos
+CLEAR = "Tümünü Sil"  # Calculator's AC button on this Turkish Mac
 
 
 @pytest.fixture
@@ -59,3 +61,27 @@ def test_snapshot_reads_calculator_buttons_with_refs(calculator: Window) -> None
     assert '] button "7"' in text.text
     assert session.last is not None
     assert session.last.window.pid == calculator.pid
+
+
+def test_act_presses_types_and_reports_changes_without_moving_the_pointer(calculator: Window) -> None:
+    session = DesktopSession()
+    snapshot = tools.snapshot(session, tools.SnapshotInput(app="Calculator", max_lines=300)).content[0]
+    assert isinstance(snapshot, tools.TextContent)
+    refs = {
+        line.split('"')[1]: line.strip()[1:].split("]")[0] for line in snapshot.text.splitlines() if "button" in line
+    }
+    steps = tools.ActInput.model_validate(
+        {
+            "steps": [
+                {"do": "press", "ref": refs[CLEAR]},
+                {"do": "press", "ref": refs["7"]},
+                {"do": "type", "text": "+2"},
+                {"do": "keys", "chord": "return"},
+            ]
+        }
+    ).steps
+    report = run_steps(session, steps)
+    assert "FAILED" not in report
+    assert "pointer" not in report  # every step went through Accessibility or key events to the app's pid
+    assert '+ statictext = "\u200e7\u200e+\u200e2"' in report.split("3. type")[1]
+    assert '+ statictext = "\u200e9"' in report.split("4. keys")[1]
