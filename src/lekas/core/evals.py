@@ -354,8 +354,14 @@ class Regression(_Frozen):
     reasons: list[str]
 
 
+# Growth smaller than this is noise, whatever the ratio: a run of 0.01 s that takes 0.02 s did not regress, and a live
+# run's time varies by about a second between identical runs.
+MIN_GROWTH: dict[str, float] = {"time (s)": 1.0, "turns": 1.0}
+
+
 def _grew(name: str, before: float, after: float, ratio: float) -> str | None:
-    return f"median {name} {before:.1f} -> {after:.1f}" if after > before * ratio else None
+    grew = after > before * ratio and after - before >= MIN_GROWTH[name]
+    return f"median {name} {before:.1f} -> {after:.1f}" if grew else None
 
 
 def _regression(before: ScenarioReport, after: ScenarioReport, ratio: float) -> Regression | None:
@@ -375,7 +381,8 @@ def compare(baseline: Report, current: Report, ratio: float) -> list[Regression]
     """The scenarios of `current` that regressed against `baseline`.
 
     A scenario regressed when a check fails that never failed in the baseline, or when its median time or turns grew
-    by more than `ratio` (1.25 means a quarter more). Scenarios missing from the baseline are new, not regressed.
+    by more than `ratio` (1.25 means a quarter more) and by at least `MIN_GROWTH` (1 s, 1 turn). Scenarios missing
+    from the baseline are new, not regressed.
     """
     before = {s.name: s for s in baseline.scenarios}
     found = [_regression(before[s.name], s, ratio) for s in current.scenarios if s.name in before]

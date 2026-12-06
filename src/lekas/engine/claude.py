@@ -13,6 +13,7 @@ from pathlib import Path
 
 from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, query
 
+from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
 from lekas.engine.translate import run_events_of
 
@@ -28,6 +29,7 @@ def engine_options(
     """Options for one LEKAS run: built-in tools plus LEKAS's own MCP tools, all allowed (only payments ask)."""
     return ClaudeAgentOptions(
         model=model,
+        system_prompt=INSTRUCTIONS,
         cwd=workdir,
         setting_sources=[],
         include_partial_messages=True,

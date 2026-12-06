@@ -57,7 +57,9 @@ class SnapshotInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     app: str | None = Field(default=None, description="App name. Default: the app of the frontmost window.")
-    max_lines: int = Field(default=300, ge=20, le=2000, description="Outline lines at most.")
+    max_lines: int = Field(
+        default=300, ge=1, le=2000, description="Outline lines at most; a few are enough to re-check one value."
+    )
 
 
 def snapshot(session: DesktopSession, request: SnapshotInput) -> ToolResult:

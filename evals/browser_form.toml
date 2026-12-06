@@ -1,0 +1,24 @@
+# Fill a whole form and submit it; the page replaces the form with a thank-you line.
+name = "browser-form"
+prompt = """Open {fixtures}/form.html in the browser. Fill the form: name Ada, colour Red, accept the terms, then press \
+Send. Tell me what the page says afterwards."""
+tags = ["browser"]
+
+[[checks]]
+kind = "answer_contains"
+text = "signed up"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__browser_act"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 10
+
+[[checks]]
+kind = "max_seconds"
+limit = 150
