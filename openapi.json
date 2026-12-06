@@ -30,6 +30,54 @@
         "title": "Attachment",
         "type": "object"
       },
+      "Button": {
+        "enum": [
+          "left",
+          "right"
+        ],
+        "type": "string"
+      },
+      "Clicks": {
+        "maximum": 3.0,
+        "minimum": 1.0,
+        "type": "integer"
+      },
+      "DownEvent": {
+        "description": "A mouse button goes down; `clicks` counts the press in a double or triple click.",
+        "properties": {
+          "button": {
+            "$ref": "#/components/schemas/Button"
+          },
+          "clicks": {
+            "$ref": "#/components/schemas/Clicks"
+          },
+          "kind": {
+            "const": "down",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "button",
+          "clicks"
+        ],
+        "title": "DownEvent",
+        "type": "object"
+      },
+      "Fraction": {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -80,6 +128,109 @@
           "attachments"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "InputAccepted": {
+        "description": "The events were dispatched; `width` and `height` are the viewport their positions were turned into.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "url",
+          "width",
+          "height"
+        ],
+        "title": "InputAccepted",
+        "type": "object"
+      },
+      "InputBatch": {
+        "description": "The events of one request, in the order they happened.",
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/InputEvent"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "InputBatch",
+        "type": "object"
+      },
+      "InputEvent": {
+        "discriminator": {
+          "mapping": {
+            "down": "#/components/schemas/DownEvent",
+            "key": "#/components/schemas/KeyEvent",
+            "move": "#/components/schemas/MoveEvent",
+            "text": "#/components/schemas/TextEvent",
+            "up": "#/components/schemas/UpEvent",
+            "wheel": "#/components/schemas/WheelEvent"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MoveEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DownEvent"
+          },
+          {
+            "$ref": "#/components/schemas/UpEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WheelEvent"
+          },
+          {
+            "$ref": "#/components/schemas/KeyEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextEvent"
+          }
+        ]
+      },
+      "KeyEvent": {
+        "description": "A key press by its Playwright name, with up to four modifiers: ``Enter``, ``Shift+Tab``, ``a``.",
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "key",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key"
+        ],
+        "title": "KeyEvent",
         "type": "object"
       },
       "Memory": {
@@ -140,6 +291,29 @@
           "memory_id"
         ],
         "title": "Memory",
+        "type": "object"
+      },
+      "MoveEvent": {
+        "description": "The pointer moves.",
+        "properties": {
+          "kind": {
+            "const": "move",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "title": "MoveEvent",
         "type": "object"
       },
       "RunStarted": {
@@ -270,6 +444,59 @@
         "title": "TakenOver",
         "type": "object"
       },
+      "TextEvent": {
+        "description": "Text typed at once into the focused field.",
+        "properties": {
+          "kind": {
+            "const": "text",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "TextEvent",
+        "type": "object"
+      },
+      "UpEvent": {
+        "description": "A mouse button goes up.",
+        "properties": {
+          "button": {
+            "$ref": "#/components/schemas/Button"
+          },
+          "clicks": {
+            "$ref": "#/components/schemas/Clicks"
+          },
+          "kind": {
+            "const": "up",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "button",
+          "clicks"
+        ],
+        "title": "UpEvent",
+        "type": "object"
+      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -308,6 +535,42 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "WheelDelta": {
+        "maximum": 4000.0,
+        "minimum": -4000.0,
+        "type": "number"
+      },
+      "WheelEvent": {
+        "description": "The page scrolls by `dx`, `dy` CSS pixels under the pointer.",
+        "properties": {
+          "dx": {
+            "$ref": "#/components/schemas/WheelDelta"
+          },
+          "dy": {
+            "$ref": "#/components/schemas/WheelDelta"
+          },
+          "kind": {
+            "const": "wheel",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "dx",
+          "dy"
+        ],
+        "title": "WheelEvent",
         "type": "object"
       }
     }
@@ -700,6 +963,56 @@
           }
         },
         "summary": "Hand Back"
+      }
+    },
+    "/runs/{run_id}/input": {
+      "post": {
+        "description": "The owner's taps, scrolls and keys on the held run's page: 1 to 64 events, dispatched in order. x and y are fractions of the picture, turned into CSS pixels with the page's viewport. 409 when the run is not held or has no tab. Nothing typed is logged or stored.",
+        "operationId": "sendInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InputBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Input"
       }
     },
     "/runs/{run_id}/messages": {
