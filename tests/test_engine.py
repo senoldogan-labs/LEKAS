@@ -57,7 +57,7 @@ def test_a_tool_call_sets_the_status_and_is_recorded_short() -> None:
         model="claude-sonnet-5-5",
     )
     assert run_events_of(message, StatusTracker()) == [
-        StatusEvent(kind="status", text="Web'de arıyor"),
+        StatusEvent(kind="status", text="Web'de aranıyor"),
         ToolEvent(kind="tool", tool_id="t1", tool="WebSearch", summary='{"query": "a b"}'),
     ]
 

@@ -127,9 +127,9 @@ def test_an_app_name_is_shown_only_when_it_is_a_plain_name(name: str | None, app
 
 def test_a_status_with_the_same_text_and_target_is_not_sent_twice() -> None:
     status = StatusTracker()
-    assert status.on_tool_use("a", "Bash", {}) == StatusEvent(kind="status", text="Komut çalıştırıyor", target=None)
+    assert status.on_tool_use("a", "Bash", {}) == StatusEvent(kind="status", text="Komut çalıştırılıyor", target=None)
     assert status.on_tool_use("b", "Bash", {"command": "ls"}) is None
-    assert status.on_tool_use("c", "Read", {}) == StatusEvent(kind="status", text="Dosya okuyor", target=None)
+    assert status.on_tool_use("c", "Read", {}) == StatusEvent(kind="status", text="Dosya okunuyor", target=None)
 
 
 def test_a_tool_whose_status_is_the_thinking_line_is_not_repeated_but_others_are_shown() -> None:
@@ -170,9 +170,9 @@ def test_the_desktop_app_is_the_one_last_named_and_forgotten_when_the_front_app_
     status = StatusTracker()
     status.on_tool_use("a", f"{D}snapshot", {"app": "Takvim"})
     assert status.on_tool_use("b", f"{D}act", {"steps": []}) == StatusEvent(
-        kind="status", text="Mac'te çalışıyor", target="Takvim"
+        kind="status", text="Mac'te çalışılıyor", target="Takvim"
     )
     status.on_tool_use("c", f"{D}snapshot", {})
     assert status.on_tool_use("d", f"{D}act", {"steps": []}) == StatusEvent(
-        kind="status", text="Mac'te çalışıyor", target=None
+        kind="status", text="Mac'te çalışılıyor", target=None
     )
