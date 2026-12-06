@@ -1,14 +1,15 @@
 """The run endpoints: start a run, list runs, read one, stop one, and follow its events as Server-Sent Events."""
 
 from dataclasses import dataclass
+from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from lekas.core.runs import RunSummary
 from lekas.server.hub import NotRunning, RunHub
-from lekas.server.sse import sse_frame
+from lekas.server.sse import HEARTBEAT_SECONDS, SSE_HEADERS, sse_frame, with_heartbeat
 from lekas.store.runs import RunStore
 
 
@@ -30,6 +31,7 @@ class Live:
 
     hub: RunHub | None
     store: RunStore | None
+    heartbeat_seconds: float = HEARTBEAT_SECONDS
 
     def running_hub(self) -> RunHub:
         """The hub, or 503 while the daemon starts."""
@@ -72,10 +74,32 @@ def runs_router(live: Live) -> APIRouter:
             raise HTTPException(409, str(error)) from error
         return await get_run(run_id)
 
-    @router.get("/runs/{run_id}/events", operation_id="followRun", response_class=StreamingResponse)
-    async def follow_run(run_id: str, after: int = -1) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction] -- registered
+    @router.get(
+        "/runs/{run_id}/events",
+        operation_id="followRun",
+        response_class=StreamingResponse,
+        description=(
+            "Server-Sent Events: each event's `id` is its seq. Resume after a break with `?after=<seq>` or the "
+            "`Last-Event-ID` header; the header wins when both are given, because a client that reconnects "
+            "automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives "
+            "after every 15 s without an event. The stream can end before the run's `finished` event (the daemon "
+            "stopped, or the reader fell behind): reconnect with the last seq."
+        ),
+    )
+    async def follow_run(  # pyright: ignore[reportUnusedFunction] -- registered
+        run_id: str, after: int = -1, last_event_id: Annotated[str | None, Header()] = None
+    ) -> StreamingResponse:
         await get_run(run_id)
-        frames = (sse_frame(numbered) async for numbered in live.running_hub().follow(run_id, after))
-        return StreamingResponse(frames, media_type="text/event-stream")
+        cursor = after if last_event_id is None else _cursor_of(last_event_id)
+        events = (sse_frame(numbered) async for numbered in live.running_hub().follow(run_id, cursor))
+        frames = with_heartbeat(events, live.heartbeat_seconds)
+        return StreamingResponse(frames, media_type="text/event-stream", headers=SSE_HEADERS)
 
     return router
+
+
+def _cursor_of(last_event_id: str) -> int:
+    try:
+        return int(last_event_id)
+    except ValueError as error:
+        raise HTTPException(400, f"Last-Event-ID must be the integer seq of an event, got {last_event_id!r}") from error

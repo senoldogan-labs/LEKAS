@@ -8,9 +8,12 @@ from collections.abc import AsyncIterator, Callable
 import structlog
 
 from lekas.core.runs import FinishedEvent, NumberedEvent, RunEvent, RunState, state_after, stopped_event
+from lekas.server.fanout import Subscription
 from lekas.store.runs import RunStore
 
 Runner = Callable[[str, str], AsyncIterator[RunEvent]]  # (run_id, prompt) -> the run's events
+
+FOLLOWER_QUEUE_LIMIT = 1000  # live events one follower may hold unread before it is closed
 
 log = structlog.stdlib.get_logger()
 
@@ -22,12 +25,13 @@ class NotRunning(Exception):
 class RunHub:
     """Starts runs, records every event, and fans live events out to whoever follows a run."""
 
-    def __init__(self, store: RunStore, runner: Runner) -> None:
+    def __init__(self, store: RunStore, runner: Runner, follower_limit: int = FOLLOWER_QUEUE_LIMIT) -> None:
         self._store = store
         self._runner = runner
+        self._follower_limit = follower_limit
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._stopping: set[str] = set()
-        self._followers: dict[str, list[asyncio.Queue[NumberedEvent]]] = {}
+        self._followers: dict[str, list[Subscription[NumberedEvent]]] = {}
 
     async def start(self, prompt: str) -> str:
         """Start a run in the background and return its id at once."""
@@ -60,6 +64,8 @@ class RunHub:
         finally:
             self._tasks.pop(run_id, None)
             self._stopping.discard(run_id)
+            for follower in self._followers.get(run_id, []):
+                follower.finish()  # a run that ended without its `finished` event must not leave followers waiting
 
     async def _pump(self, run_id: str, prompt: str) -> None:
         seq = 0
@@ -89,13 +95,18 @@ class RunHub:
 
     async def _record(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
         await self._store.append(run_id, numbered, state)
-        for queue in self._followers.get(run_id, []):
-            queue.put_nowait(numbered)
+        for follower in self._followers.get(run_id, []):
+            follower.offer(numbered)
 
     async def follow(self, run_id: str, after: int) -> AsyncIterator[NumberedEvent]:
-        """Every event after `after`: the recorded ones first, then live ones until the run finishes."""
-        queue: asyncio.Queue[NumberedEvent] = asyncio.Queue()
-        self._followers.setdefault(run_id, []).append(queue)
+        """Every event after `after`, once each: the recorded ones, then live ones until the run finishes.
+
+        The follower subscribes before it reads the store, so an event recorded meanwhile is in the store read, in the
+        queue, or both; the seq check drops the repeat. The stream also ends, without a `finished` event, when the run's
+        task ends without recording one, or when this follower fell behind: it resumes with the last seq it got.
+        """
+        follower: Subscription[NumberedEvent] = Subscription(self._follower_limit)
+        self._followers.setdefault(run_id, []).append(follower)
         try:
             last = after
             for numbered in await self._store.events(run_id, after):
@@ -103,8 +114,10 @@ class RunHub:
                 yield numbered
                 if isinstance(numbered.event, FinishedEvent):
                     return
-            while run_id in self._tasks or not queue.empty():
-                numbered = await queue.get()
+            while run_id in self._tasks or follower.has_unread():
+                numbered = await follower.get()
+                if numbered is None:
+                    return
                 if numbered.seq <= last:
                     continue
                 last = numbered.seq
@@ -112,7 +125,13 @@ class RunHub:
                 if isinstance(numbered.event, FinishedEvent):
                     return
         finally:
-            self._followers[run_id].remove(queue)
+            self._unfollow(run_id, follower)
+
+    def _unfollow(self, run_id: str, follower: Subscription[NumberedEvent]) -> None:
+        followers = self._followers[run_id]
+        followers.remove(follower)
+        if not followers:
+            del self._followers[run_id]
 
 
 def _failure(reason: str) -> FinishedEvent:
