@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Upload</title></head>
+<body>
+<label>CV <input type="file" id="cv" onchange="show(this)"></label>
+<input type="file" id="photo" hidden onchange="show(this)">
+<button onclick="document.getElementById('photo').click()">Choose a photo</button>
+<ul id="chosen"></ul>
+<script>
+  function show(input) {
+    for (const file of input.files) document.getElementById("chosen").insertAdjacentHTML("beforeend",
+      `<li>${input.id}: ${file.name}</li>`);
+  }
+</script>
+</body></html>

@@ -9,6 +9,7 @@ from claude_agent_sdk import SdkMcpTool
 from pydantic import BaseModel
 
 from lekas.browser.session import BrowserSession
+from lekas.core.act import ActInput
 from lekas.core.browser import OpenInput, SnapshotInput, page_view_text
 
 type ToolArgs = Mapping[str, object]
@@ -21,6 +22,12 @@ OPEN_HELP = (
 )
 SNAPSHOT_HELP = (
     "The current outline of a tab. Only needed when the page changed by itself; act already reports what changed."
+)
+
+ACT_HELP = (
+    "Run steps on a tab in one call (fill a whole form, then click Send): click, fill, type, press, select, check, "
+    "uncheck, scroll, upload, each by ref. Answers how each step went (a click that changed nothing says so) and the "
+    "lines of the outline that appeared (+) or went (-). The batch stops at the first failed step."
 )
 
 
@@ -49,7 +56,11 @@ def browser_tools(session: BrowserSession) -> list[BrowserTool]:
     async def snapshot(args: SnapshotInput) -> str:
         return page_view_text(await session.view(args.tab))
 
+    async def act(args: ActInput) -> str:
+        return await session.act(args.steps, args.tab)
+
     return [
+        make_tool("browser_act", ACT_HELP, ActInput, act),
         make_tool("browser_open", OPEN_HELP, OpenInput, open_page),
         make_tool("browser_snapshot", SNAPSHOT_HELP, SnapshotInput, snapshot),
     ]
