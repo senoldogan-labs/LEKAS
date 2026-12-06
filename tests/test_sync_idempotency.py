@@ -36,6 +36,8 @@ async def test_duplicates_sent_at_once_start_one_run_and_the_rest_get_200(tmp_pa
         other_key = await client.post("/runs", json={"prompt": "selam"}, headers={"Idempotency-Key": str(uuid.uuid4())})
         no_key = [await client.post("/runs", json={"prompt": "selam"}) for _ in range(2)]
         runs = _SUMMARIES.validate_json((await client.get("/runs")).text)
+        for run in runs:
+            await client.get(f"/runs/{run.run_id}/events")  # returns when the run has ended, before the store closes
         bad = await client.post("/runs", json={"prompt": "x"}, headers={"Idempotency-Key": "not-a-uuid"})
     ids = {RunStarted.model_validate_json(r.text).run_id for r in sent}
     assert sorted(r.status_code for r in sent) == [200] * 5 + [201]
