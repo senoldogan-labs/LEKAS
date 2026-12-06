@@ -11,6 +11,9 @@ class StatusEvent(BaseModel):
     model_config = ConfigDict(frozen=True)
     kind: Literal["status"]
     text: str
+    target: str | None = Field(
+        default=None, description="The host or app the status acts on, e.g. duunitori.fi or Takvim; never a full URL"
+    )
 
 
 class DeltaEvent(BaseModel):
