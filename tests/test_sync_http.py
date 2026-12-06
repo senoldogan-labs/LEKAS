@@ -15,6 +15,7 @@ from lekas.core.runs import DeltaEvent, FinishedEvent, RunEvent, StatusEvent
 from lekas.server.app import create_app
 from lekas.server.hub import RunHub, Runner
 from lekas.server.routes import Live, RunStarted, runs_router
+from lekas.store.attachments import AttachmentStore
 from lekas.store.runs import RunStore
 
 _ADDRESS = TypeAdapter(tuple[str, int])
@@ -104,7 +105,7 @@ async def test_a_quiet_stream_sends_a_ping_comment_each_interval(tmp_path: Path)
 
     live = Live(hub=None, store=None, heartbeat_seconds=0.05)
     app = FastAPI(lifespan=lifespan)
-    app.include_router(runs_router(live))
+    app.include_router(runs_router(live, AttachmentStore(tmp_path / "attachments")))
     async with serving(app) as base, httpx.AsyncClient(base_url=base) as client:
         run = RunStarted.model_validate_json((await client.post("/runs", json={"prompt": "selam"})).text)
         async with client.stream("GET", f"/runs/{run.run_id}/events") as stream:
