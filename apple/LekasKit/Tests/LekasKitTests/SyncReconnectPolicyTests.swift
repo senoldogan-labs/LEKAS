@@ -133,3 +133,15 @@ private struct Rig {
     #expect(rig.send(.retryTimerFired, after: 30).isEmpty)
     #expect(rig.send(.enteredForeground) == [.connectNow])
 }
+
+@Test func statusCodesAreSortedByTheTable() {
+    func classify(_ status: Int, _ header: String? = nil) -> StreamFailure {
+        .http(status: status, retryAfterHeader: header, detail: "d")
+    }
+    #expect(classify(401) == .unauthorized)
+    #expect([408, 500, 502, 503].map { classify($0) } == Array(repeating: StreamFailure.transient, count: 4))
+    #expect(classify(429, "7") == .rateLimited(retryAfter: 7))
+    #expect(classify(429) == .rateLimited(retryAfter: nil))
+    #expect(classify(429, "Wed, 21 Oct 2026 07:28:00 GMT") == .rateLimited(retryAfter: nil))
+    #expect([400, 403, 404, 422].map { classify($0) } == [400, 403, 404, 422].map { StreamFailure.rejected(status: $0, detail: "d") })
+}

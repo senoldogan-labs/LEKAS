@@ -10,6 +10,17 @@ public enum StreamFailure: Equatable, Sendable {
     case rateLimited(retryAfter: Double?)
     /// A 4xx other than 401, 408 and 429: retrying cannot help.
     case rejected(status: Int, detail: String)
+
+    /// Sorts an HTTP error status by the reconnect table. `Retry-After` counts only as whole seconds: the HTTP-date
+    /// form is not read, so that 429 backs off like any other. Any status the table does not name is `rejected`.
+    public static func http(status: Int, retryAfterHeader: String?, detail: String) -> StreamFailure {
+        switch status {
+        case 401: .unauthorized
+        case 408, 500...599: .transient
+        case 429: .rateLimited(retryAfter: retryAfterHeader.flatMap { Int($0) }.map { Double($0) })
+        default: .rejected(status: status, detail: detail)
+        }
+    }
 }
 
 /// What the transport tells the policy. One policy per stream; path and app state are fed to each of them.
