@@ -204,11 +204,13 @@ struct Transcript: View {
         }
     }
 
-    /// Following stops only when the bottom moves away while the content keeps its height, which the owner's own
-    /// scroll (any input device, a Mac wheel reports no phase) or a picked run does; text growing, a block re-flowing
-    /// or the window settling never stops it. Back within 80 pt of the bottom, it resumes.
+    /// Following stops only when the bottom moves away while the content and the visible area keep their heights,
+    /// which the owner's own scroll (any input device, a Mac wheel reports no phase) or a picked run does; text
+    /// growing, a block re-flowing, the window settling or the composer growing (attachments, more lines) never stops
+    /// it. Back within 80 pt of the bottom, it resumes.
     private func follow(from old: ScrollFacts, to new: ScrollFacts) {
-        if new.contentHeight == old.contentHeight, new.distanceFromBottom > old.distanceFromBottom + 0.5 {
+        let resized = new.contentHeight != old.contentHeight || new.visibleHeight != old.visibleHeight
+        if !resized, new.distanceFromBottom > old.distanceFromBottom + 0.5 {
             isFollowing = false
         }
         if new.distanceFromBottom < 80 {
@@ -217,7 +219,7 @@ struct Transcript: View {
         let far = new.distanceFromBottom > new.visibleHeight
         if far != isFarFromBottom { isFarFromBottom = far }
         // The size-change anchor alone misses late height corrections (a table measured after it lands).
-        if new.contentHeight != old.contentHeight, isFollowing { position.scrollTo(edge: .bottom) }
+        if resized, isFollowing { position.scrollTo(edge: .bottom) }
     }
 }
 

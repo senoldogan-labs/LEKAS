@@ -206,7 +206,8 @@ fix it (`Mikrofon izni yok`, `Konuşma tanıma izni yok`, `Türkçe dikte şu an
 composer, centred: a glass circle 44 / 32 with `arrow.down` (`En yeni mesaja git`). While a run works it widens into
 a capsule with the face (16 / 14) and the run's status in `ink.primary`, which changes only when the status does.
 Tap: animated scroll to the bottom, and following resumes. Following stops only when the owner moves the view away
-from the bottom (the content keeping its height); a growing answer or a re-flowing block never stops it.
+from the bottom (the content and the visible area keeping their heights); a growing answer, a re-flowing block or
+the composer growing (more lines, attachments) never stops it, and the newest line stays above the composer.
 iPhone: a scroll drags the keyboard down (`.interactively`) and a tap on the transcript dismisses it.
 
 ## Code block
