@@ -1,0 +1,17 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Heavy</title></head>
+<body>
+<h1>Feed</h1>
+<button id="top">Compose</button>
+<main id="feed"></main>
+<script>
+  // A long feed like Slack or LinkedIn: thousands of nested items, each with a link and two buttons.
+  const feed = document.getElementById("feed");
+  const parts = [];
+  for (let i = 0; i < 4000; i++) {
+    parts.push(`<article><div><div><a href="/p/${i}">Post ${i}</a><p>Text of post ${i} with some words.</p>` +
+      `<button>Like ${i}</button><button>Reply ${i}</button></div></div></article>`);
+  }
+  feed.innerHTML = parts.join("");
+</script>
+</body></html>
