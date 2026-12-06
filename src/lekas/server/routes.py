@@ -7,8 +7,8 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import UUID4, BaseModel, Field
 
-from lekas.core.attachments import MAX_ATTACHMENTS_PER_RUN, prompt_with
-from lekas.core.runs import RunSummary
+from lekas.core.attachments import MAX_ATTACHMENTS_PER_RUN, Attachment, prompt_with
+from lekas.core.runs import AttachmentsEvent, RunEvent, RunSummary
 from lekas.server.hub import NotRunning, RunHub
 from lekas.server.sse import HEARTBEAT_SECONDS, HIGH_WATER_HEADER, SSE_HEADERS, sse_frame, with_heartbeat
 from lekas.store.attachments import AttachmentStore, UnknownAttachment
@@ -76,11 +76,10 @@ def runs_router(live: Live, attachments: AttachmentStore) -> APIRouter:
         "/runs", operation_id="startRun", status_code=201, responses={422: {"description": "An unknown attachment id."}}
     )
     async def start_run(body: StartRun) -> RunStarted:  # pyright: ignore[reportUnusedFunction] -- registered
-        try:
-            files = attachments.find(body.attachments)
-        except UnknownAttachment as error:
-            raise HTTPException(422, str(error)) from error
-        return RunStarted(run_id=await live.running_hub().start_with(body.prompt, prompt_with(body.prompt, files)))
+        files = _attached(attachments, body.attachments)
+        first: list[RunEvent] = [AttachmentsEvent(kind="attachments", files=[a for a, _ in files])] if files else []
+        model_prompt = prompt_with(body.prompt, files)
+        return RunStarted(run_id=await live.running_hub().start_with(body.prompt, model_prompt, first))
 
     @router.get("/runs", operation_id="listRuns")
     async def list_runs(limit: int = 50) -> list[RunSummary]:  # pyright: ignore[reportUnusedFunction] -- registered
@@ -149,6 +148,14 @@ def steer_router(live: Live) -> APIRouter:
         return SteerAccepted(accepted=True)
 
     return router
+
+
+def _attached(store: AttachmentStore, ids: list[str]) -> list[tuple[Attachment, str]]:
+    """The files a new run names, with their paths; 422 for an id no upload has."""
+    try:
+        return store.find(ids)
+    except UnknownAttachment as error:
+        raise HTTPException(422, str(error)) from error
 
 
 def _cursor_of(last_event_id: str) -> int:

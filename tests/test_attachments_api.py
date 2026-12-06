@@ -8,7 +8,7 @@ import pytest
 
 from lekas.core.attachments import MAX_ATTACHMENT_BYTES, Attachment
 from lekas.core.models import Health
-from lekas.core.runs import FinishedEvent, RunEvent, RunSummary
+from lekas.core.runs import AttachmentsEvent, FinishedEvent, RunEvent, RunSummary
 from lekas.server.app import create_app
 from lekas.server.routes import RunStarted
 
@@ -39,12 +39,19 @@ async def test_an_uploaded_file_reaches_the_model_by_its_path(tmp_path: Path) ->
             run = RunStarted.model_validate_json((await client.post("/runs", json=body)).text)
             stream = (await client.get(f"/runs/{run.run_id}/events")).text
             summary = RunSummary.model_validate_json((await client.get(f"/runs/{run.run_id}")).text)
+            fetched = await client.get(f"/attachments/{attachment.id}")
+            missing = await client.get("/attachments/att_" + "0" * 32)
     path = tmp_path / "attachments" / attachment.id / "Özgeçmiş.pdf"
     assert health.attachments
     assert uploaded.status_code == 201
     assert (attachment.name, attachment.mime, attachment.size) == ("Özgeçmiş.pdf", "application/pdf", 11)
     assert path.read_bytes() == b"%PDF-1.7 cv"
     assert summary.prompt == "CV'yi özetle"
+    first = AttachmentsEvent.model_validate_json(stream.splitlines()[2].removeprefix("data: "))
+    assert first.files == [attachment]  # history shows the file with the message
+    assert (fetched.status_code, fetched.content) == (200, b"%PDF-1.7 cv")
+    assert fetched.headers["content-type"] == "application/pdf"
+    assert missing.status_code == 404
     answer = FinishedEvent.model_validate_json(stream.rstrip().splitlines()[-1].removeprefix("data: ")).answer
     assert answer.startswith("CV'yi özetle\n\n")
     assert f"- {path.resolve()} (application/pdf, 11 bytes)" in answer

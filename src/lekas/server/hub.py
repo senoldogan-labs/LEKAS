@@ -57,13 +57,16 @@ class RunHub:
 
     async def start(self, prompt: str) -> str:
         """Start a run in the background and return its id at once."""
-        return await self.start_with(prompt, prompt)
+        return await self.start_with(prompt, prompt, [])
 
-    async def start_with(self, prompt: str, model_prompt: str) -> str:
-        """Start a run that records the owner's `prompt` but asks the model `model_prompt` (with attached files)."""
+    async def start_with(self, prompt: str, model_prompt: str, first: list[RunEvent]) -> str:
+        """Start a run that records the owner's `prompt` and the events `first` (the files the owner attached), but
+        asks the model `model_prompt` (the prompt with those files' paths)."""
         run_id = uuid.uuid4().hex
         await self._store.create(run_id, prompt, time.time())
         self._seqs[run_id], self._locks[run_id] = 0, asyncio.Lock()
+        for event in first:
+            await self._emit(run_id, event, None)  # no follower or engine yet: nothing else holds this run's place
         self._inboxes.inbox(run_id)  # made before the run's task starts, so a message typed at once finds it
         self._tasks[run_id] = asyncio.create_task(self._drive(run_id, model_prompt))
         return run_id

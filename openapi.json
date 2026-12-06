@@ -637,6 +637,41 @@
         "summary": "Upload Attachment"
       }
     },
+    "/attachments/{attachment_id}": {
+      "get": {
+        "operationId": "getAttachment",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attachment_id",
+            "required": true,
+            "schema": {
+              "title": "Attachment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "No upload has this id."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Attachment"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",

@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from lekas.core.attachments import Attachment
+
 
 class StatusEvent(BaseModel):
     """The live one-line status beside LEKAS's face ("Web'de arıyor")."""
@@ -91,6 +93,14 @@ class SteeredEvent(BaseModel):
     text: str
 
 
+class AttachmentsEvent(BaseModel):
+    """The files the owner sent with the prompt: the run's first event, so history shows them with the message."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["attachments"]
+    files: list[Attachment]  # GET /attachments/{id} gives each file's bytes
+
+
 class SteerDroppedEvent(BaseModel):
     """A message the owner typed that the agent never took in, because the run ended first."""
 
@@ -101,6 +111,7 @@ class SteerDroppedEvent(BaseModel):
 
 RunEvent = Annotated[
     StatusEvent
+    | AttachmentsEvent
     | DeltaEvent
     | ToolEvent
     | ToolDoneEvent
