@@ -8,9 +8,11 @@ from collections.abc import Awaitable, Callable, Mapping
 from claude_agent_sdk import SdkMcpTool
 from pydantic import BaseModel
 
+from lekas.browser.reading import read_text, run_script, screenshot_jpeg
 from lekas.browser.session import BrowserSession
 from lekas.core.act import ActInput
 from lekas.core.browser import OpenInput, SnapshotInput, page_view_text
+from lekas.core.reading import EvalInput, ReadTextInput, ScreenshotInput, TabsInput
 
 type ToolArgs = Mapping[str, object]
 type ToolResult = dict[str, object]
@@ -30,37 +32,81 @@ ACT_HELP = (
     "lines of the outline that appeared (+) or went (-). The batch stops at the first failed step."
 )
 
+READ_HELP = "The visible text of a tab or of one element (by ref), for reading articles, mails or tables."
+SCREENSHOT_HELP = "A picture of the tab's view or of one element (by ref); use it when the outline is not enough."
+EVAL_HELP = (
+    "Run JavaScript in the page and get its result as JSON; requests it sends are listed. Prefer act and read_text."
+)
+TABS_HELP = "List this run's tabs (popups it opened included), switch to one, or close one."
+
 
 def text_result(text: str) -> ToolResult:
     """A tool's answer as MCP content."""
     return {"content": [{"type": "text", "text": text}]}
 
 
+def image_result(jpeg_base64: str) -> ToolResult:
+    """A picture as MCP content."""
+    return {"content": [{"type": "image", "data": jpeg_base64, "mimeType": "image/jpeg"}]}
+
+
 def make_tool[M: BaseModel](
-    name: str, help_text: str, model: type[M], run: Callable[[M], Awaitable[str]]
+    name: str, help_text: str, model: type[M], run: Callable[[M], Awaitable[ToolResult]]
 ) -> BrowserTool:
-    """An SDK tool whose arguments are checked against ``model`` and whose answer is ``run``'s text."""
+    """An SDK tool whose arguments are checked against ``model`` and whose answer is ``run``'s."""
 
     async def handler(args: ToolArgs) -> ToolResult:
-        return text_result(await run(model.model_validate(dict(args))))
+        return await run(model.model_validate(dict(args)))
 
     return SdkMcpTool(name=name, description=help_text, input_schema=model.model_json_schema(), handler=handler)
 
 
 def browser_tools(session: BrowserSession) -> list[BrowserTool]:
     """Every browser tool bound to one run's browser session."""
+    return sorted([*_page_tools(session), *_reading_tools(session)], key=lambda tool: tool.name)
 
-    async def open_page(args: OpenInput) -> str:
-        return page_view_text(await session.open(args.url, args.tab))
 
-    async def snapshot(args: SnapshotInput) -> str:
-        return page_view_text(await session.view(args.tab))
+def _page_tools(session: BrowserSession) -> list[BrowserTool]:
+    """The tools that load a page or act on it."""
 
-    async def act(args: ActInput) -> str:
-        return await session.act(args.steps, args.tab)
+    async def open_page(args: OpenInput) -> ToolResult:
+        return text_result(page_view_text(await session.open(args.url, args.tab)))
+
+    async def snapshot(args: SnapshotInput) -> ToolResult:
+        return text_result(page_view_text(await session.view(args.tab)))
+
+    async def act(args: ActInput) -> ToolResult:
+        return text_result(await session.act(args.steps, args.tab))
 
     return [
         make_tool("browser_act", ACT_HELP, ActInput, act),
         make_tool("browser_open", OPEN_HELP, OpenInput, open_page),
         make_tool("browser_snapshot", SNAPSHOT_HELP, SnapshotInput, snapshot),
+    ]
+
+
+def _reading_tools(session: BrowserSession) -> list[BrowserTool]:
+    """The tools that read a page, run a script in it, or handle the run's tabs."""
+
+    async def read(args: ReadTextInput) -> ToolResult:
+        return text_result(await read_text(session.page(args.tab)[1], args.ref, args.start, session.read_chars))
+
+    async def picture(args: ScreenshotInput) -> ToolResult:
+        return image_result(await screenshot_jpeg(session.page(args.tab)[1], args.ref))
+
+    async def script(args: EvalInput) -> ToolResult:
+        return text_result(await run_script(session.page(args.tab)[1], args.script))
+
+    async def tabs(args: TabsInput) -> ToolResult:
+        if args.do == "close":
+            await session.close_tab(args.tab or "")
+        elif args.do == "switch":
+            session.page(args.tab or "")
+        return text_result(session.tabs_text())
+
+    return [
+        make_tool("browser_eval", EVAL_HELP, EvalInput, script),
+        make_tool("browser_read_text", READ_HELP, ReadTextInput, read),
+        make_tool("browser_screenshot", SCREENSHOT_HELP, ScreenshotInput, picture),
+        make_tool("browser_tabs", TABS_HELP, TabsInput, tabs),
     ]
