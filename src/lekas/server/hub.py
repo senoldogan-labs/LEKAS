@@ -18,6 +18,7 @@ from lekas.core.runs import (
     stopped_event,
 )
 from lekas.engine.inbox import InboxClosed, Inboxes
+from lekas.server.changes import ChangeSignal
 from lekas.server.fanout import Subscription
 from lekas.store.runs import RunStore
 
@@ -63,6 +64,7 @@ class RunHub:
         self._locks: dict[str, asyncio.Lock] = {}  # one event at a time per run: its place and its record stay in order
         self._finished: set[str] = set()
         self._followers: dict[str, list[Subscription[NumberedEvent]]] = {}
+        self.changes = ChangeSignal()  # signalled whenever a run's summary changes
         self._keyed_starts = asyncio.Lock()  # a duplicate key waits until the first start has launched its run
 
     async def start(self, prompt: str) -> str:
@@ -74,6 +76,7 @@ class RunHub:
         asks the model `model_prompt` (the prompt with those files' paths)."""
         run_id = uuid.uuid4().hex
         await self._store.create(run_id, prompt, time.time())
+        self.changes.bump()
         await self._launch(run_id, model_prompt, first)
         return run_id
 
@@ -83,6 +86,7 @@ class RunHub:
             run_id = uuid.uuid4().hex
             named = await self._store.create_once(key, run_id, prompt, time.time())
             if named == run_id:
+                self.changes.bump()
                 await self._launch(run_id, model_prompt, first)
             return Started(run_id=named, created=named == run_id)
 
@@ -205,6 +209,8 @@ class RunHub:
 
     async def _record(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
         await self._store.append(run_id, numbered, state)
+        if state is not None:
+            self.changes.bump()
         for follower in self._followers.get(run_id, []):
             follower.offer(numbered)
 

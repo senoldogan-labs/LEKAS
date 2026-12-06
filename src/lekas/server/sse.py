@@ -5,7 +5,7 @@ from collections.abc import AsyncGenerator
 
 from pydantic import TypeAdapter
 
-from lekas.core.runs import NumberedEvent, RunEvent
+from lekas.core.runs import NumberedEvent, RunEvent, RunSummary
 
 _EVENT = TypeAdapter[RunEvent](RunEvent)
 
@@ -14,6 +14,11 @@ def sse_frame(numbered: NumberedEvent) -> str:
     """One SSE frame: the place in the run as `id`, the event kind as `event`, the event as JSON `data`."""
     data = _EVENT.dump_json(numbered.event).decode()
     return f"id: {numbered.seq}\nevent: {numbered.event.kind}\ndata: {data}\n\n"
+
+
+def change_frame(summary: RunSummary) -> str:
+    """One SSE frame of the change feed: the revision as `id`, the run's newest summary as JSON `data`."""
+    return f"id: {summary.revision}\nevent: run\ndata: {summary.model_dump_json()}\n\n"
 
 
 HEARTBEAT_SECONDS = 15.0  # the apps count a stream silent for 35 s as dead

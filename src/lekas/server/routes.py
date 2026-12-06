@@ -10,8 +10,9 @@ from pydantic import UUID4, BaseModel, Field
 
 from lekas.core.attachments import MAX_ATTACHMENTS_PER_RUN, Attachment, prompt_with
 from lekas.core.runs import AttachmentsEvent, RunEvent, RunSummary
+from lekas.server.changes import follow_changes
 from lekas.server.hub import NotRunning, RunHub
-from lekas.server.sse import HEARTBEAT_SECONDS, HIGH_WATER_HEADER, SSE_HEADERS, sse_frame, with_heartbeat
+from lekas.server.sse import HEARTBEAT_SECONDS, HIGH_WATER_HEADER, SSE_HEADERS, change_frame, sse_frame, with_heartbeat
 from lekas.store.attachments import AttachmentStore, UnknownAttachment
 from lekas.store.runs import RunStore
 
@@ -73,6 +74,7 @@ def runs_router(live: Live, attachments: AttachmentStore) -> APIRouter:
     """The /runs endpoints over the daemon's live hub and store; runs may name files in `attachments`."""
     router = APIRouter()
     router.include_router(_start_router(live, attachments))
+    router.include_router(_changes_router(live))
 
     @router.get("/runs", operation_id="listRuns")
     async def list_runs(limit: int = 50) -> list[RunSummary]:  # pyright: ignore[reportUnusedFunction] -- registered
@@ -154,6 +156,32 @@ def _start_router(live: Live, attachments: AttachmentStore) -> APIRouter:
     return router
 
 
+def _changes_router(live: Live) -> APIRouter:
+    """GET /changes: the run list's change feed."""
+    router = APIRouter()
+
+    @router.get(
+        "/changes",
+        operation_id="followChanges",
+        response_class=StreamingResponse,
+        description=(
+            "Server-Sent Events of the run list: a `run` event carries a `RunSummary`, its `revision` is the `id`. "
+            "Sends the summaries changed after `?after=<revision>` (0 is all), each run once with its newest, then "
+            "each change as it happens. Resume with the last `id` as `?after=` or `Last-Event-ID` (the header wins). "
+            "A `: ping` comment arrives after every 15 s without an event."
+        ),
+    )
+    async def follow_the_changes(  # pyright: ignore[reportUnusedFunction] -- registered
+        after: int = 0, last_event_id: Annotated[str | None, Header()] = None
+    ) -> StreamingResponse:
+        cursor = after if last_event_id is None else _cursor_of(last_event_id)
+        changes = follow_changes(live.open_store(), live.running_hub().changes, cursor)
+        frames = with_heartbeat((change_frame(summary) async for summary in changes), live.heartbeat_seconds)
+        return StreamingResponse(frames, media_type="text/event-stream", headers=SSE_HEADERS)
+
+    return router
+
+
 def steer_router(live: Live) -> APIRouter:
     """The endpoint that hands the owner's message to a run that is working."""
     router = APIRouter()
@@ -189,4 +217,4 @@ def _cursor_of(last_event_id: str) -> int:
     try:
         return int(last_event_id)
     except ValueError as error:
-        raise HTTPException(400, f"Last-Event-ID must be the integer seq of an event, got {last_event_id!r}") from error
+        raise HTTPException(400, f"Last-Event-ID must be the integer id of an event, got {last_event_id!r}") from error

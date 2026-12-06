@@ -342,6 +342,10 @@
             "title": "Prompt",
             "type": "string"
           },
+          "revision": {
+            "title": "Revision",
+            "type": "integer"
+          },
           "run_id": {
             "title": "Run Id",
             "type": "string"
@@ -366,7 +370,8 @@
           "run_id",
           "prompt",
           "started_at",
-          "state"
+          "state",
+          "revision"
         ],
         "title": "RunSummary",
         "type": "object"
@@ -675,6 +680,56 @@
           }
         },
         "summary": "Get Attachment"
+      }
+    },
+    "/changes": {
+      "get": {
+        "description": "Server-Sent Events of the run list: a `run` event carries a `RunSummary`, its `revision` is the `id`. Sends the summaries changed after `?after=<revision>` (0 is all), each run once with its newest, then each change as it happens. Resume with the last `id` as `?after=` or `Last-Event-ID` (the header wins). A `: ping` comment arrives after every 15 s without an event.",
+        "operationId": "followChanges",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "last-event-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last-Event-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Follow The Changes"
       }
     },
     "/health": {

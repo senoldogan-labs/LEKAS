@@ -146,6 +146,7 @@ class RunSummary(BaseModel):
     prompt: str
     started_at: float
     state: RunState
+    revision: int  # the run list's cursor: this summary is the run's newest as of this revision
 
 
 class NumberedEvent(BaseModel):
