@@ -19,6 +19,8 @@ final class ChatModel {
     private(set) var hasLoaded = false
     /// Whether the daemon takes uploads (`/health` `attachments`); "+" hides while it does not.
     private(set) var acceptsAttachments = false
+    /// A message the owner chose to edit (long-press › Düzenle), for the composer to take.
+    private(set) var editing: String?
     @ObservationIgnored private var client: DaemonClient?
     @ObservationIgnored private var feed: ChatFeed?
     @ObservationIgnored private var follows: [String: Task<Void, Never>] = [:]
@@ -74,6 +76,15 @@ final class ChatModel {
         } catch {
             show(error)
         }
+    }
+
+    /// Hands `text` to the composer.
+    func edit(_ text: String) {
+        editing = text
+    }
+
+    func takeEditing() {
+        editing = nil
     }
 
     /// Stops the run in flight; its `finished` event arrives on the stream.

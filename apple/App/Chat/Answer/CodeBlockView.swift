@@ -81,12 +81,7 @@ struct CodeBlockView: View {
     }
 
     private func copy() {
-        #if os(macOS)
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        #else
-            UIPasteboard.general.string = text
-        #endif
+        Clipboard.copy(text)
         AccessibilityNotification.Announcement("Kopyalandı").post()
         copied = true
         Task {
