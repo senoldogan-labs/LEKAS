@@ -1,5 +1,6 @@
 """Run records in SQLite: every run, and every event it streamed, so a client can replay or resume it."""
 
+import time
 from pathlib import Path
 from types import TracebackType
 from typing import Self
@@ -25,7 +26,15 @@ CREATE TABLE IF NOT EXISTS run_events (
     body TEXT NOT NULL,
     PRIMARY KEY (run_id, seq)
 );
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(run_id),
+    created_at REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idempotency_keys_created_at ON idempotency_keys(created_at);
 """
+
+KEY_LIFETIME_SECONDS = 24 * 60 * 60  # a client's Idempotency-Key names its run this long
 
 _EVENT = TypeAdapter[RunEvent](RunEvent)
 _EVENT_ROW = TypeAdapter(tuple[int, str])
@@ -45,6 +54,7 @@ class RunStore:
         self._db = await aiosqlite.connect(self._path)
         await self._db.execute("PRAGMA journal_mode=WAL")
         await self._db.executescript(_SCHEMA)
+        await self._prune_keys(time.time())
         await self._db.commit()
         await self._interrupt_running()
         return self
@@ -76,6 +86,26 @@ class RunStore:
         db = self._open()
         await db.execute("INSERT INTO runs VALUES (?, ?, ?, 'running')", (run_id, prompt, started_at))
         await db.commit()
+
+    async def create_once(self, key: str, run_id: str, prompt: str, started_at: float) -> str:
+        """Record a new run under an Idempotency-Key, unless the key (younger than 24 h) already names one.
+
+        Returns the run id the key names: `run_id` when it created the run, the first run's id otherwise. Callers
+        serialize their calls (RunHub does), so the lookup and the insert never interleave.
+        """
+        db = self._open()
+        await self._prune_keys(started_at)
+        async with db.execute("SELECT run_id FROM idempotency_keys WHERE key = ?", (key,)) as cursor:
+            row = await cursor.fetchone()
+        if row is not None:
+            return _ID_ROW.validate_python(tuple(row))[0]
+        await db.execute("INSERT INTO runs VALUES (?, ?, ?, 'running')", (run_id, prompt, started_at))
+        await db.execute("INSERT INTO idempotency_keys VALUES (?, ?, ?)", (key, run_id, started_at))
+        await db.commit()
+        return run_id
+
+    async def _prune_keys(self, now: float) -> None:
+        await self._open().execute("DELETE FROM idempotency_keys WHERE created_at < ?", (now - KEY_LIFETIME_SECONDS,))
 
     async def append(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
         """Record one event of a run, and the run's new state when the event ends it."""

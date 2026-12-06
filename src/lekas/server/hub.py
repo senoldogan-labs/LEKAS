@@ -4,6 +4,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
 
 import structlog
 
@@ -27,6 +28,14 @@ FOLLOWER_QUEUE_LIMIT = 1000  # live events one follower may hold unread before i
 REPLAY_PAGE_ROWS = 500  # stored events read at once while a follower catches up: a long run never loads whole
 
 log = structlog.stdlib.get_logger()
+
+
+@dataclass(frozen=True)
+class Started:
+    """The run an Idempotency-Key names, and whether this call started it (False: the key had started it before)."""
+
+    run_id: str
+    created: bool
 
 
 class NotRunning(Exception):
@@ -54,6 +63,7 @@ class RunHub:
         self._locks: dict[str, asyncio.Lock] = {}  # one event at a time per run: its place and its record stay in order
         self._finished: set[str] = set()
         self._followers: dict[str, list[Subscription[NumberedEvent]]] = {}
+        self._keyed_starts = asyncio.Lock()  # a duplicate key waits until the first start has launched its run
 
     async def start(self, prompt: str) -> str:
         """Start a run in the background and return its id at once."""
@@ -64,12 +74,24 @@ class RunHub:
         asks the model `model_prompt` (the prompt with those files' paths)."""
         run_id = uuid.uuid4().hex
         await self._store.create(run_id, prompt, time.time())
+        await self._launch(run_id, model_prompt, first)
+        return run_id
+
+    async def start_once(self, key: str, prompt: str, model_prompt: str, first: list[RunEvent]) -> Started:
+        """Like `start_with`, but the same `key` within 24 h starts nothing and names the run it started first."""
+        async with self._keyed_starts:
+            run_id = uuid.uuid4().hex
+            named = await self._store.create_once(key, run_id, prompt, time.time())
+            if named == run_id:
+                await self._launch(run_id, model_prompt, first)
+            return Started(run_id=named, created=named == run_id)
+
+    async def _launch(self, run_id: str, model_prompt: str, first: list[RunEvent]) -> None:
         self._seqs[run_id], self._locks[run_id] = 0, asyncio.Lock()
         for event in first:
             await self._emit(run_id, event, None)  # no follower or engine yet: nothing else holds this run's place
         self._inboxes.inbox(run_id)  # made before the run's task starts, so a message typed at once finds it
         self._tasks[run_id] = asyncio.create_task(self._drive(run_id, model_prompt))
-        return run_id
 
     async def stop(self, run_id: str) -> None:
         """Cancel a running run and return once its `stopped` end is recorded."""
