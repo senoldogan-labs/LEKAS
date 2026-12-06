@@ -12,6 +12,7 @@ from playwright.async_api import BrowserContext, Playwright, async_playwright
 
 from lekas.browser.act import StepLimits
 from lekas.browser.chrome import launch_chrome
+from lekas.browser.hold import HoldGate
 from lekas.browser.screen import Screen
 from lekas.browser.session import BrowserSession, Limits
 
@@ -70,6 +71,7 @@ class RunBrowser:
         self._limits = limits
         self._session: BrowserSession | None = None
         self.screen = Screen()
+        self.gate = HoldGate()
 
     async def session(self) -> BrowserSession:
         """The run's session (a SessionSource for browser_tools)."""
