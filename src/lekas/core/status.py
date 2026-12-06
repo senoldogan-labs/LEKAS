@@ -178,6 +178,11 @@ class StatusTracker:
         self._shown = status
         return StatusEvent(kind="status", text=status.text, target=status.target)
 
+    @property
+    def current(self) -> Status:
+        """The line of the latest tool call (what ``on_tool_use`` showed or found already shown)."""
+        return self._shown
+
     def on_tool_result(self, tool_id: str, text: str) -> None:
         """Learn the host a browser call ended on from its answer."""
         if not self._calls.pop(tool_id, "").startswith(f"{LEKAS_PREFIX}browser_"):
