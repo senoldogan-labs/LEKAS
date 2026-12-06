@@ -34,6 +34,8 @@ target-version = "py313"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "ANN", "FBT", "BLE", "S", "C90", "PLR", "SIM", "RUF", "PT", "TRY", "RET"]
 ignore = ["TRY003"]
+# Turkish owner-facing text uses the dotless ı on purpose.
+allowed-confusables = ["ı"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -57,21 +59,25 @@ extraPaths = ["scripts"]
 testpaths = ["tests"]
 pythonpath = ["scripts"]
 addopts = "-q --strict-markers"
-markers = ["macos: needs a real Mac (runs nightly and on the owner's Mac, never in PR CI)"]
+markers = [
+    "macos: needs a real Mac (runs nightly and on the owner's Mac, never in PR CI)",
+    "live: uses the owner's Claude plan; runs only with LEKAS_LIVE=1",
+]
 
 [tool.importlinter]
 root_package = "lekas"
+include_external_packages = true
 
 [[tool.importlinter.contracts]]
 name = "core is pure: it imports no other LEKAS layer"
 type = "forbidden"
 source_modules = ["lekas.core"]
-forbidden_modules = ["lekas.server", "lekas.cli"]
+forbidden_modules = ["lekas.server", "lekas.cli", "lekas.engine", "claude_agent_sdk"]
 
 [[tool.importlinter.contracts]]
-name = "layers: cli over server over core"
+name = "layers: cli over server over engine over core"
 type = "layers"
-layers = ["lekas.cli", "lekas.server", "lekas.core"]
+layers = ["lekas.cli", "lekas.server", "lekas.engine", "lekas.core"]
 
 [dependency-groups]
 dev = [
