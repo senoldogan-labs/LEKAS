@@ -14,6 +14,7 @@ struct ChatScreen: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isFarFromBottom = false
     @State private var sends = 0
+    @State private var dictation = Dictation()
     /// The home indicator's inset, or the keyboard's height while it is up.
     @State private var bottomSafeArea: CGFloat = 0
 
@@ -31,6 +32,10 @@ struct ChatScreen: View {
         }
         .background(Tokens.bgCanvas)
         .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar }
+        .alert(
+            dictationAlertTitle, isPresented: .constant(dictation.problem != nil),
+            actions: { Button("Tamam") { dictation.dismissProblem() } },
+            message: { Text(dictationAlertMessage) })
         #if os(iOS)
             .sensoryFeedback(.impact(weight: .light), trigger: sends)
         #endif
@@ -62,8 +67,9 @@ struct ChatScreen: View {
     private var bottomBar: some View {
         GlassEffectContainer(spacing: 12) {
             Composer(
-                draft: $draft, isFocused: $isComposing, isRunning: model.activeRunId != nil, send: send,
-                stop: { Task { await model.stop() } }
+                draft: $draft, isFocused: $isComposing, isRunning: model.activeRunId != nil,
+                isRecording: dictation.isRecording, send: send, stop: { Task { await model.stop() } },
+                dictate: dictate
             )
             .glassEffectID("composer", in: glassSpace)
             .overlay(alignment: .top) {
@@ -99,7 +105,35 @@ struct ChatScreen: View {
         withAnimation(Tokens.house(0.35)) { position.scrollTo(edge: .bottom) }
     }
 
+    private func dictate() {
+        if dictation.isRecording {
+            dictation.stop()
+        } else {
+            Task { await dictation.start { draft = $0 } }
+        }
+    }
+
+    private var dictationAlertTitle: LocalizedStringResource {
+        switch dictation.problem {
+        case .microphoneDenied: "Mikrofon izni yok"
+        case .speechDenied: "Konuşma tanıma izni yok"
+        case .unavailable: "Türkçe dikte şu an kullanılamıyor"
+        case .failed, nil: "Dikte durdu"
+        }
+    }
+
+    private var dictationAlertMessage: String {
+        switch dictation.problem {
+        case .microphoneDenied: String(localized: "Ayarlar › Gizlilik › Mikrofon'dan LEKAS'a izin ver.")
+        case .speechDenied: String(localized: "Ayarlar › Gizlilik › Konuşma Tanıma'dan LEKAS'a izin ver.")
+        case .unavailable: String(localized: "Konuşma tanıma bu cihazda ya da şu an hazır değil.")
+        case .failed(let detail): detail
+        case nil: ""
+        }
+    }
+
     private func send() {
+        if dictation.isRecording { dictation.stop() }
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return }
         draft = ""

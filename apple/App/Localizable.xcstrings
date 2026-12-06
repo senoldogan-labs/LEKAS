@@ -7,6 +7,12 @@
     "Ayarlar" : {
 
     },
+    "Ayarlar › Gizlilik › Konuşma Tanıma'dan LEKAS'a izin ver." : {
+
+    },
+    "Ayarlar › Gizlilik › Mikrofon'dan LEKAS'a izin ver." : {
+
+    },
     "Ayarlar'dan Mac adresini gir" : {
 
     },
@@ -22,6 +28,15 @@
     "Daralt" : {
 
     },
+    "Dikte durdu" : {
+
+    },
+    "Dikte et" : {
+
+    },
+    "Dikteyi bitir" : {
+
+    },
     "Durdur" : {
 
     },
@@ -35,6 +50,12 @@
 
     },
     "Gönder" : {
+
+    },
+    "Konuşma tanıma bu cihazda ya da şu an hazır değil." : {
+
+    },
+    "Konuşma tanıma izni yok" : {
 
     },
     "Kopyala" : {
@@ -70,10 +91,16 @@
     "Mac'in Tailscale adresi" : {
 
     },
+    "Mikrofon izni yok" : {
+
+    },
     "Ne yapalım?" : {
 
     },
     "Sohbet" : {
+
+    },
+    "Tamam" : {
 
     },
     "Tamamlandı" : {
@@ -83,6 +110,9 @@
 
     },
     "Tümünü göster" : {
+
+    },
+    "Türkçe dikte şu an kullanılamıyor" : {
 
     },
     "Yarıda kaldı" : {

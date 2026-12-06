@@ -1,27 +1,37 @@
 import SwiftUI
 
 /// Where the owner writes (components.md, Composer): Liquid Glass on the iPhone, solid `bg.raised` on the Mac. The
-/// field grows to 6 / 10 lines; the trailing slot holds send, or stop while a run works (stop and send once text is
-/// typed, since a new message starts its own run).
+/// field grows to 6 / 10 lines. The trailing slot holds the mic while the field is empty, send once text is typed,
+/// stop while a run works (stop and send once text is typed, since a new message starts its own run), and the
+/// recording glyph while dictating.
 struct Composer: View {
     @Binding var draft: String
     var isFocused: FocusState<Bool>.Binding
     let isRunning: Bool
+    let isRecording: Bool
     let send: () -> Void
     let stop: () -> Void
+    /// Starts dictation, or ends it while recording.
+    let dictate: () -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 8) {
             field
-            if isRunning, hasText {
+            if isRecording {
+                Button("Dikteyi bitir", systemImage: "waveform", action: dictate)
+                    .symbolEffect(.variableColor.iterative, options: .repeat(.continuous))
+                    .buttonStyle(FilledCircleButtonStyle())
+            } else if isRunning, hasText {
                 stopButton.buttonStyle(OutlinedCircleButtonStyle())
+                sendButton
             } else if isRunning {
                 stopButton.buttonStyle(FilledCircleButtonStyle())
-            }
-            if !isRunning || hasText {
-                Button("Gönder", systemImage: "arrow.up", action: send)
-                    .buttonStyle(FilledCircleButtonStyle())
-                    .disabled(!hasText)
+            } else if hasText {
+                sendButton
+            } else {
+                // The mic takes send's place while the field is empty.
+                Button("Dikte et", systemImage: "mic", action: dictate)
+                    .buttonStyle(PlainCircleButtonStyle())
             }
         }
         .padding(.leading, Self.fieldInset)
@@ -54,6 +64,10 @@ struct Composer: View {
         #endif
     }
 
+    private var sendButton: some View {
+        Button("Gönder", systemImage: "arrow.up", action: send).buttonStyle(FilledCircleButtonStyle())
+    }
+
     private var stopButton: some View {
         Button(action: stop) {
             Label("Durdur", systemImage: "stop.fill").font(.system(size: CircleButton.stopGlyph))
@@ -83,6 +97,15 @@ struct FilledCircleButtonStyle: ButtonStyle {
             .circleButtonLabel(isPressed: configuration.isPressed)
             .foregroundStyle(Tokens.onAccent)
             .background(isEnabled ? Tokens.accent : Tokens.inkDisabled, in: .circle)
+    }
+}
+
+/// The mic in an empty field: a plain `ink.primary` glyph, no fill.
+struct PlainCircleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .circleButtonLabel(isPressed: configuration.isPressed)
+            .foregroundStyle(Tokens.inkPrimary)
     }
 }
 
