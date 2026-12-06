@@ -55,7 +55,7 @@ async def _count(page: Page) -> int:
     return int(str(await page.evaluate(_COUNT)))  # pyright: ignore[reportAny] -- the script returns a number
 
 
-async def _target(page: Page, ref: str) -> Locator:
+async def element(page: Page, ref: str) -> Locator:
     locator = page.locator(f"aria-ref={ref}")
     if await locator.count() == 0:
         message = f"no element [{ref}] on {page.url}: take a new snapshot, the page has changed"
@@ -65,7 +65,7 @@ async def _target(page: Page, ref: str) -> Locator:
 
 async def _click(page: Page, ref: str, limits: StepLimits) -> str:
     url, tabs, start = page.url, len(page.context.pages), await _count(page)
-    await (await _target(page, ref)).click(timeout=limits.action_ms)
+    await (await element(page, ref)).click(timeout=limits.action_ms)
     try:
         end = int(str(await page.evaluate(_SETTLE, [start, limits.settle_ms])))  # pyright: ignore[reportAny] -- a number
     except PlaywrightError:
@@ -80,7 +80,7 @@ async def _click(page: Page, ref: str, limits: StepLimits) -> str:
 
 
 async def _upload(page: Page, ref: str, files: list[str], limits: StepLimits) -> str:
-    target = await _target(page, ref)
+    target = await element(page, ref)
     if await target.evaluate("e => e instanceof HTMLInputElement && e.type === 'file'"):
         await target.set_input_files(files, timeout=limits.action_ms)
     else:
@@ -92,7 +92,7 @@ async def _upload(page: Page, ref: str, files: list[str], limits: StepLimits) ->
 
 async def _scroll(page: Page, step: Step) -> str:
     if step.ref is not None:
-        await (await _target(page, step.ref)).scroll_into_view_if_needed()
+        await (await element(page, step.ref)).scroll_into_view_if_needed()
     else:
         await page.evaluate("(up) => scrollBy(0, (up ? -0.8 : 0.8) * innerHeight)", step.text == "up")
     return "ok"
@@ -104,19 +104,19 @@ async def _run(page: Page, step: Step, limits: StepLimits) -> str:  # noqa: C901
         case "click":
             return await _click(page, ref, limits)
         case "fill":
-            await (await _target(page, ref)).fill(text, timeout=limits.action_ms)
+            await (await element(page, ref)).fill(text, timeout=limits.action_ms)
         case "type":
-            await (await _target(page, ref)).press_sequentially(text, timeout=limits.action_ms)
+            await (await element(page, ref)).press_sequentially(text, timeout=limits.action_ms)
         case "press" if step.ref is None:
             await page.keyboard.press(text)
         case "press":
-            await (await _target(page, ref)).press(text, timeout=limits.action_ms)
+            await (await element(page, ref)).press(text, timeout=limits.action_ms)
         case "select":
-            await (await _target(page, ref)).select_option(label=text, timeout=limits.action_ms)
+            await (await element(page, ref)).select_option(label=text, timeout=limits.action_ms)
         case "check":
-            await (await _target(page, ref)).check(timeout=limits.action_ms)
+            await (await element(page, ref)).check(timeout=limits.action_ms)
         case "uncheck":
-            await (await _target(page, ref)).uncheck(timeout=limits.action_ms)
+            await (await element(page, ref)).uncheck(timeout=limits.action_ms)
         case "upload":
             return await _upload(page, ref, step.files or [], limits)
         case "scroll":

@@ -25,6 +25,7 @@ def limits() -> Limits:
         partial_depth=4,
         load_ms=1500,
         steps=StepLimits(action_ms=2000, settle_ms=300),
+        read_chars=2000,
     )
 
 

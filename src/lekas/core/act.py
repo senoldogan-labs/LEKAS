@@ -78,10 +78,14 @@ def _step_label(step: Step) -> str:
     return f"{step.do}{target}"
 
 
-def act_report(outcomes: list[StepOutcome], header: str, before: list[str], after: list[str]) -> str:
-    """The text of an act result: each step's outcome, then what changed on the page (or the new outline)."""
-    lines = [f"{index}. {_step_label(o.step)}: {o.note}" for index, o in enumerate(outcomes, start=1)]
-    lines.append(header)
+def outcome_lines(outcomes: list[StepOutcome]) -> list[str]:
+    """One line per step: its number, action, ref and how it went."""
+    return [f"{index}. {_step_label(o.step)}: {o.note}" for index, o in enumerate(outcomes, start=1)]
+
+
+def change_report(lead: list[str], header: str, before: list[str], after: list[str]) -> str:
+    """The lead lines, the page header, then what changed on the page (or the new outline when that is shorter)."""
+    lines = [*lead, header]
     added, removed = outline_diff(before, after)
     if not added and not removed:
         lines.append("The outline did not change.")
