@@ -9,6 +9,17 @@ public struct ScreenPoint: Equatable, Sendable {
     }
 }
 
+/// A movement in view points.
+public struct ScreenVector: Equatable, Sendable {
+    public var dx: Double
+    public var dy: Double
+
+    public init(dx: Double, dy: Double) {
+        self.dx = dx
+        self.dy = dy
+    }
+}
+
 public struct ScreenSize: Equatable, Sendable {
     public var width: Double
     public var height: Double
