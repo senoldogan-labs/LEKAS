@@ -80,6 +80,11 @@ def blocked_by_cover(call_log: str) -> bool:
     return last_cover != -1 and last_cover > max(call_log.rfind(other) for other in _OTHER_BLOCKS)
 
 
+def action_done(call_log: str) -> bool:
+    """Whether a timed-out click, check or uncheck had already acted and was waiting for the navigation it started."""
+    return " action done" in call_log
+
+
 def covered_note(cover: str) -> str:
     """The failure of a click on a covered element; ``cover`` is the covering element's outline line."""
     return f"covered by {cover}; act on it first"

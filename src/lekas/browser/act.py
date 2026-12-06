@@ -16,7 +16,7 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Locator, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.core.act import Step, StepOutcome, blocked_by_cover, covered_note
+from lekas.core.act import Step, StepOutcome, action_done, blocked_by_cover, covered_note
 from lekas.core.outline import outline_lines, parse_snapshot
 
 # Installs the change counter once per document and returns its value.
@@ -43,6 +43,9 @@ _SETTLE = """async ([start, limit]) => {
   }
   return seen;
 }"""
+
+# Playwright's words when a navigation replaced the document a script ran in, possibly before `page.url` shows it.
+_NAVIGATED = "Execution context was destroyed"
 
 # How long a click, check or uncheck may find its target covered before the step looks at what covers it. Playwright
 # retries the hit test several times in this time, so a sticky header it scrolls out from under does not fail it.
@@ -128,6 +131,8 @@ async def _unless_covered(
     try:
         await act(_COVER_MS)
     except PlaywrightTimeout as error:
+        if action_done(str(error)):
+            return  # it clicked and timed out waiting for the navigation it started: trying again would click twice
         dialog = await _dialog_line(page, target) if blocked_by_cover(str(error)) else None
         if dialog is not None:
             raise CoveredError(covered_note(dialog)) from error
@@ -140,9 +145,10 @@ async def _click(page: Page, ref: str, limits: StepLimits) -> str:
     await _unless_covered(page, target, limits, lambda ms: target.click(timeout=ms))
     try:
         end = int(str(await page.evaluate(_SETTLE, [start, limits.settle_ms])))  # pyright: ignore[reportAny] -- a number
-    except PlaywrightError:
-        if page.url == url:
+    except PlaywrightError as error:
+        if page.url == url and _NAVIGATED not in str(error):
             raise
+        await page.wait_for_load_state("domcontentloaded", timeout=limits.action_ms)
         return f"ok, now at {page.url}"  # the click navigated and the old document went with the script
     if page.url != url:
         return f"ok, now at {page.url}"

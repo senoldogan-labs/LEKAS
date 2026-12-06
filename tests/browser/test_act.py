@@ -1,10 +1,12 @@
 """browser_act against real pages in headless Chromium: batches, change reports, blocked clicks and uploads."""
 
+import asyncio
 import re
 import time
 from pathlib import Path
 
 import pytest
+from playwright.async_api import Route
 
 from lekas.browser.session import BrowserSession
 from lekas.core.act import Step, StepError
@@ -123,3 +125,18 @@ async def test_a_bad_batch_is_refused_before_any_step_runs(session: BrowserSessi
         await session.act([Step(do="press", text="Tab"), Step(do="fill", text="x")], None)
     report = await session.act([Step(do="click", ref="e999")], None)
     assert report.startswith("1. click e999: failed: no element [e999]")
+
+
+async def test_a_click_whose_navigation_answers_slowly_is_sent_once(session: BrowserSession, pages: Path) -> None:
+    orders: list[str] = []
+
+    async def slow_shop(route: Route) -> None:
+        orders.append(route.request.method)
+        await asyncio.sleep(0.7)  # longer than the short first try of a click
+        await route.fulfill(content_type="text/html", body="<title>Ordered</title><p>Thanks for your order</p>")
+
+    view = await session.open((pages / "order.html").as_uri(), None)
+    await session.page(None)[1].context.route("https://shop.lekas.test/**", slow_shop)
+    report = await session.act([Step(do="click", ref=ref_of(view.outline, "Place order"))], None)
+    assert orders == ["POST"], report  # a second try after the click was done would order twice
+    assert "failed" not in report.splitlines()[0], report
