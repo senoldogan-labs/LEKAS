@@ -37,6 +37,9 @@
     "Dikteyi bitir" : {
 
     },
+    "Dosyalar" : {
+
+    },
     "Durdur" : {
 
     },
@@ -46,10 +49,22 @@
     "Düşünüyor" : {
 
     },
+    "Ek eklenemedi" : {
+
+    },
+    "Ekle" : {
+
+    },
     "En yeni mesaja git" : {
 
     },
+    "Fotoğraflar" : {
+
+    },
     "Gönder" : {
+
+    },
+    "Kaldır" : {
 
     },
     "Konuşma tanıma bu cihazda ya da şu an hazır değil." : {
@@ -119,6 +134,12 @@
 
     },
     "Yazıyor" : {
+
+    },
+    "Yüklenemedi, yeniden dene" : {
+
+    },
+    "Yükleniyor" : {
 
     },
     "Çalışmalar" : {
