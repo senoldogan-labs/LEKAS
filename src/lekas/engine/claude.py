@@ -8,11 +8,14 @@ model guessed their arguments wrong on the first call of every live run (one los
 little next to that.
 """
 
+import asyncio
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
-from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, query
+from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, Message, query
 
+from lekas.core.batching import TEXT_BATCH_BYTES, TEXT_WINDOW_SECONDS, TextBatcher
 from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
 from lekas.engine.translate import run_events_of
@@ -40,9 +43,57 @@ def engine_options(
     )
 
 
+async def _next(messages: AsyncIterator[Message]) -> Message | None:
+    return await anext(messages, None)
+
+
+async def _wait_for(pending: asyncio.Task[Message | None], batcher: TextBatcher) -> list[RunEvent]:
+    """Wait for the next message, but no longer than the waiting text may be held; the text that is due, if any."""
+    due = batcher.due_at()
+    await asyncio.wait({pending}, timeout=None if due is None else max(0.0, due - time.monotonic()))
+    return [] if pending.done() else batcher.flush(time.monotonic())
+
+
+def _text_before_failure(pending: asyncio.Task[Message | None], batcher: TextBatcher) -> list[RunEvent]:
+    """The waiting text when the SDK stream failed: what the model wrote before the failure is kept."""
+    return [] if pending.exception() is None else batcher.flush(time.monotonic())
+
+
+def _batched(message: Message, batcher: TextBatcher) -> list[RunEvent]:
+    return [out for event in run_events_of(message) for out in batcher.push(event, time.monotonic())]
+
+
+async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent]:
+    """The run's events for a stream of SDK messages: the status line, then batched text, tools and the result.
+
+    Text deltas are batched (`TextBatcher`): when text waits and no message arrives, the wait ends at the batch's
+    deadline, so a pause in the model never holds text back.
+    """
+    batcher = TextBatcher(TEXT_WINDOW_SECONDS, TEXT_BATCH_BYTES)
+    pending: asyncio.Task[Message | None] | None = None
+    yield StatusEvent(kind="status", text=THINKING_STATUS)
+    try:
+        while True:
+            pending = asyncio.create_task(_next(messages))
+            while not pending.done():
+                for event in await _wait_for(pending, batcher):
+                    yield event
+            for event in _text_before_failure(pending, batcher):
+                yield event
+            message = pending.result()
+            if message is None:
+                break
+            for event in _batched(message, batcher):
+                yield event
+        for event in batcher.flush(time.monotonic()):
+            yield event
+    finally:
+        if pending is not None and not pending.done():
+            pending.cancel()
+            await asyncio.wait({pending})  # the cancellation reaches the SDK's own cleanup
+
+
 async def run_prompt(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[RunEvent]:
     """Run one prompt to its end, yielding the status line, answer pieces, tool calls and the final result."""
-    yield StatusEvent(kind="status", text=THINKING_STATUS)
-    async for message in query(prompt=prompt, options=options):
-        for event in run_events_of(message):
-            yield event
+    async for event in run_events(query(prompt=prompt, options=options)):
+        yield event
