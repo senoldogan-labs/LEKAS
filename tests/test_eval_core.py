@@ -1,16 +1,22 @@
-"""Eval scenarios and scoring on hand-built event lists (pure functions, no daemon)."""
+"""Eval scoring and reports on hand-built event lists (pure functions, no daemon)."""
 
 import pytest
 
 from lekas.core.evals import (
     EventOrderError,
+    FailedCheck,
+    Report,
     RunResult,
     Scenario,
     ScenarioError,
     TimedEvent,
+    build_report,
+    compare,
+    parse_report,
     parse_scenario,
     score,
     select,
+    table,
 )
 from lekas.core.runs import DeltaEvent, FinishedEvent, LimitEvent, RunEvent, StatusEvent, ToolDoneEvent, ToolEvent
 
@@ -135,3 +141,58 @@ def test_scenarios_are_selected_by_tag() -> None:
 def test_a_broken_scenario_names_its_file(text: str) -> None:
     with pytest.raises(ScenarioError, match=r"^broken\.toml: not a scenario"):
         parse_scenario("broken.toml", text)
+
+
+def run_of(name: str, *, seconds: float, turns: int, failed: str | None = None) -> RunResult:
+    return RunResult(
+        scenario=name,
+        passed=[],
+        failed=[] if failed is None else [FailedCheck(check=failed, why="x")],
+        turns=turns,
+        first_tool_s=1.0,
+        first_delta_s=None,
+        total_s=seconds,
+        cost_usd=None,
+        tool_calls={"Bash": 1},
+        failed_tool_calls={},
+    )
+
+
+def test_the_report_takes_medians_and_prints_a_table_and_json() -> None:
+    runs = [run_of("a", seconds=s, turns=t) for s, t in [(10.0, 2), (30.0, 4), (20.0, 3)]]
+    report = build_report([*runs, run_of("b", seconds=1.0, turns=1, failed="at most 4 turns")])
+    first, second = report.scenarios
+    assert (first.runs, first.median_total_s, first.median_turns, first.tool_calls) == (3, 20.0, 3, {"Bash": 3})
+    assert (second.passed_runs, second.failed_checks) == (0, {"at most 4 turns": 1})
+    text = table(report)
+    assert text.splitlines()[2].split() == ["a", "3/3", "3.0", "1.0", "-", "20.0", "-"]
+    assert "FAILED at most 4 turns (1x)" in text
+    assert parse_report("r.json", report.model_dump_json()) == report
+
+
+def report_of(*runs: RunResult) -> Report:
+    return build_report(list(runs))
+
+
+def test_compare_flags_a_new_failure_and_growth_but_not_noise() -> None:
+    base = report_of(
+        run_of("slow", seconds=10.0, turns=2),
+        run_of("broke", seconds=10.0, turns=2),
+        run_of("same", seconds=10.0, turns=2, failed="at most 4 turns"),
+    )
+    now = report_of(
+        run_of("slow", seconds=13.0, turns=3),
+        run_of("broke", seconds=10.0, turns=2, failed="no tool call failed"),
+        run_of("same", seconds=11.0, turns=2, failed="at most 4 turns"),
+        run_of("fresh", seconds=99.0, turns=9),
+    )
+    found = {r.scenario: r.reasons for r in compare(base, now, 1.25)}
+    assert found == {
+        "slow": ["median time (s) 10.0 -> 13.0", "median turns 2.0 -> 3.0"],
+        "broke": ["newly fails: no tool call failed"],
+    }
+
+
+def test_report_json_that_is_not_a_report_names_its_file() -> None:
+    with pytest.raises(ScenarioError, match=r"^old\.json: not a report"):
+        parse_report("old.json", '{"scenarios": 3}')
