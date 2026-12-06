@@ -13,6 +13,7 @@ def test_a_big_pr_with_a_free_title_breaks_two_rules() -> None:
     assert len(found) == 2
 
 
-def test_a_third_open_feature_is_refused() -> None:
-    found = problems("feat: three", [ChangedFile("a.py", 1, 0)], ["feat: one", "feat: two", "feat: three"])
-    assert found == ["3 feat PRs are open (max 2); finish one first"]
+def test_a_sixth_open_feature_is_refused() -> None:
+    titles = [f"feat: {n}" for n in range(6)]
+    found = problems("feat: 5", [ChangedFile("a.py", 1, 0)], titles)
+    assert found == ["6 feat PRs are open (max 5); finish one first"]
