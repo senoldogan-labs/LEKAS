@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Shop</title>
+<style>
+  #consent { position: fixed; inset: 0; background: rgb(0 0 0 / 50%); display: flex; align-items: center;
+    justify-content: center; }
+  #consent div { background: white; padding: 20px; }
+</style></head>
+<body>
+<h1>Shop</h1>
+<button onclick="document.getElementById('cart').textContent = 'Cart: 1 item'">Add to cart</button>
+<p id="cart">Cart: empty</p>
+<div id="consent" role="dialog" aria-label="Cookies">
+  <div><p>We use cookies.</p><button onclick="document.getElementById('consent').remove()">Accept all</button></div>
+</div>
+</body></html>

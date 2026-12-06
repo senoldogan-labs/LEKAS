@@ -1,0 +1,89 @@
+"""browser_act against real pages in headless Chromium: batches, change reports, blocked clicks and uploads."""
+
+import re
+from pathlib import Path
+
+import pytest
+
+from lekas.browser.session import BrowserSession
+from lekas.core.act import Step, StepError
+
+pytestmark = pytest.mark.anyio
+
+
+def ref_of(outline: str, label: str) -> str:
+    """The ref on the outline line that holds ``label``."""
+    line = next(ln for ln in outline.splitlines() if label in ln)
+    found = re.search(r"\[([ef]\d+(?:e\d+)?)\]$|\[([ef]\d+(?:e\d+)?)\] ", line)
+    assert found is not None, line
+    return found.group(1) or found.group(2)
+
+
+async def test_a_whole_form_runs_in_one_batch_and_reports_what_changed(session: BrowserSession, pages: Path) -> None:
+    view = await session.open((pages / "form.html").as_uri(), None)
+    out = view.outline
+    report = await session.act(
+        [
+            Step(do="fill", ref=ref_of(out, 'textbox "Name"'), text="Ada"),
+            Step(do="select", ref=ref_of(out, 'combobox "Colour"'), text="Red"),
+            Step(do="check", ref=ref_of(out, "I accept the terms")),
+            Step(do="click", ref=ref_of(out, 'button "Send"')),
+        ],
+        None,
+    )
+    assert report.splitlines()[:4] == [
+        f"1. fill {ref_of(out, 'textbox')}: ok",
+        f"2. select {ref_of(out, 'combobox')}: ok",
+        f"3. check {ref_of(out, 'checkbox')}: ok",
+        f"4. click {ref_of(out, 'button "Send"')}: ok",
+    ]
+    assert "+   Thanks, you are signed up." in report
+    assert f'- button "Send" [{ref_of(out, 'button "Send"')}]' in report
+
+
+async def test_a_click_that_changes_nothing_says_so(session: BrowserSession, pages: Path) -> None:
+    view = await session.open((pages / "form.html").as_uri(), None)
+    report = await session.act([Step(do="click", ref=ref_of(view.outline, "Does nothing"))], None)
+    assert report.splitlines()[0].endswith(": nothing changed")
+    assert report.endswith("The outline did not change.")
+
+
+async def test_a_click_behind_a_dialog_fails_naming_the_dialog_and_stops_the_batch(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "dialog.html").as_uri(), None)
+    add = ref_of(view.outline, "Add to cart")
+    report = await session.act([Step(do="click", ref=add), Step(do="click", ref=add)], None)
+    first, header = report.splitlines()[:2]
+    assert first.startswith(f"1. click {add}: failed: ")
+    assert 'id="consent"' in first, first
+    assert header.startswith("[t1] Shop")  # the second step did not run
+    accept = ref_of(view.outline, "Accept all")
+    report = await session.act([Step(do="click", ref=accept), Step(do="click", ref=add)], None)
+    assert report.endswith("Cart: 1 item")
+    assert "Accept all" not in report
+
+
+async def test_uploads_work_on_a_file_input_and_on_a_button_that_opens_the_chooser(
+    session: BrowserSession, pages: Path, tmp_path: Path
+) -> None:
+    cv = tmp_path / "cv.pdf"
+    cv.write_bytes(b"%PDF-1.4")
+    view = await session.open((pages / "upload.html").as_uri(), None)
+    report = await session.act(
+        [
+            Step(do="upload", ref=ref_of(view.outline, "CV"), files=[str(cv)]),
+            Step(do="upload", ref=ref_of(view.outline, "Choose a photo"), files=[str(cv)]),
+        ],
+        None,
+    )
+    assert "cv: cv.pdf" in report
+    assert "photo: cv.pdf" in report
+
+
+async def test_a_bad_batch_is_refused_before_any_step_runs(session: BrowserSession, pages: Path) -> None:
+    await session.open((pages / "form.html").as_uri(), None)
+    with pytest.raises(StepError, match="step 2"):
+        await session.act([Step(do="press", text="Tab"), Step(do="fill", text="x")], None)
+    report = await session.act([Step(do="click", ref="e999")], None)
+    assert report.startswith("1. click e999: failed: no element [e999]")
