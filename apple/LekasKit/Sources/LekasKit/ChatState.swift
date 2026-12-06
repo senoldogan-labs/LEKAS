@@ -9,6 +9,8 @@ public enum ChatStatus: Equatable, Sendable {
     case working(String)
     /// The plan's usage limit was hit; the run resumes at `resetsAt` (Unix seconds) when known.
     case waitingForLimit(resetsAt: Int?)
+    /// The owner is driving the agent's browser ("Sen kullanıyorsun"); the agent waits.
+    case heldByOwner
 }
 
 /// A tool call shown as a chip under LEKAS's answer.
@@ -96,7 +98,7 @@ public func applying(_ state: ChatState, _ numbered: NumberedRunEvent, runId: St
 func answer(_ message: ChatMessage, after event: RunEvent) -> ChatMessage {
     var next = message
     switch event {
-    case .status, .limit:
+    case .status, .limit, .held, .released:
         break
     case .delta(let text):
         next.text += text
@@ -139,6 +141,8 @@ func status(after event: RunEvent, current: ChatStatus?) -> ChatStatus? {
     case .tool: current
     case .toolDone: .thinking
     case .limit(let resetsAt): .waitingForLimit(resetsAt: resetsAt)
+    case .held: .heldByOwner
+    case .released: .thinking
     case .finished: nil
     }
 }
