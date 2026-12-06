@@ -62,6 +62,7 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      - run: uv run playwright install --with-deps chromium
       - run: uv run ruff format --check src tests scripts
       - run: uv run ruff check src tests scripts
       - run: uv run basedpyright
