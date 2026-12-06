@@ -103,6 +103,10 @@ struct Transcript: View {
             if near || isOwnerScrolling { isFollowing = near }
             if near { isPlaced = true }
         }
+        // The size-change anchor misses the lazy stack's late height corrections (a table measured after it lands).
+        .onScrollGeometryChange(for: CGFloat.self, of: \.contentSize.height) { _, _ in
+            if isFollowing { position.scrollTo(edge: .bottom) }
+        }
         .opacity(isPlaced ? 1 : 0)
         .task {
             // Fallback when the first layout never reports the bottom (a transcript shorter than the window does).
