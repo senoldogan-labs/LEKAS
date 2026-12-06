@@ -52,6 +52,22 @@ class LimitEvent(BaseModel):
     resets_at: int | None
 
 
+class HeldEvent(BaseModel):
+    """The owner took the run's browser over: its browser tools wait until it is handed back."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["held"]
+    by: Literal["owner"]
+
+
+class ReleasedEvent(BaseModel):
+    """The owner handed the run's browser back (or the run was stopped while held)."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["released"]
+    by: Literal["owner"]
+
+
 class FinishedEvent(BaseModel):
     """The run ended: its answer, whether it succeeded, and what it cost."""
 
@@ -89,6 +105,8 @@ RunEvent = Annotated[
     | LimitEvent
     | SteeredEvent
     | SteerDroppedEvent
+    | HeldEvent
+    | ReleasedEvent
     | FinishedEvent,
     Field(discriminator="kind"),
 ]
@@ -163,6 +181,25 @@ def _cut_short(answer: str) -> FinishedEvent:
 
 
 THINKING_STATUS = "Düşünüyor"
+HELD_STATUS = "Sen kullanıyorsun"
+
+
+def held_events() -> list[RunEvent]:
+    """What a run records when the owner takes its browser over: the hold, and the status line that says so."""
+    return [HeldEvent(kind="held", by="owner"), StatusEvent(kind="status", text=HELD_STATUS)]
+
+
+def released_events() -> list[RunEvent]:
+    """What a run records when the owner hands its browser back: the release, and the status line back to thinking."""
+    return [ReleasedEvent(kind="released", by="owner"), StatusEvent(kind="status", text=THINKING_STATUS)]
+
+
+def handback_note(url: str | None) -> str:
+    """What the model is told in its next browser result after the owner used the page."""
+    where = "has no open tab" if url is None else f"is now at {url}"
+    return f"The owner used the page meanwhile; it {where}."
+
+
 WRITING_STATUS = "Yazıyor"
 
 

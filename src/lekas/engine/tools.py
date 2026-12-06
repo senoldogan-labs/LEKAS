@@ -11,6 +11,7 @@ from pathlib import Path
 
 from claude_agent_sdk import create_sdk_mcp_server
 
+from lekas.browser.hold import gated
 from lekas.browser.registry import RunBrowsers
 from lekas.browser.shared import RUN_LIMITS, RunBrowser, SharedChrome
 from lekas.browser.tools import browser_tools
@@ -37,7 +38,7 @@ def tool_runner(
         try:
             async with memory() as book:
                 tools = [
-                    *browser_tools(browser.session),
+                    *(gated(tool, browser.gate) for tool in browser_tools(browser.session)),
                     *desktop_tools(DesktopSession()),
                     *memory_tools(book, run_id, time.time),
                 ]
