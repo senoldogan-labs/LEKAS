@@ -114,7 +114,7 @@ public func applying(_ state: ChatState, _ numbered: NumberedRunEvent, runId: St
 func answer(_ message: ChatMessage, after event: RunEvent) -> ChatMessage {
     var next = message
     switch event {
-    case .status, .limit, .held, .released, .steered, .steerDropped:
+    case .status, .limit, .held, .released, .steered, .steerDropped, .unknown:
         break
     case .delta(let text):
         next.text += text
@@ -159,7 +159,7 @@ func status(after event: RunEvent, current: ChatStatus?) -> ChatStatus? {
     case .limit(let resetsAt): .waitingForLimit(resetsAt: resetsAt)
     case .held: .heldByOwner
     case .released: .thinking
-    case .steered, .steerDropped: current
+    case .steered, .steerDropped, .unknown: current
     case .finished: nil
     }
 }

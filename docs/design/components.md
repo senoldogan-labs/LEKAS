@@ -168,7 +168,7 @@ AX sizes: one chip per line, full width, label wraps to 2 lines.
 |---|---|---|
 | Material | Liquid Glass `.regular`, no tint, not interactive | Solid `bg.raised` + `hairline` |
 | Shape | radius 25 (capsule at one line) | radius 18 |
-| Position | floating; 12 from the screen sides, 21 above the screen bottom, 8 above the keyboard | docked in the column (max 720), 16 above the window bottom |
+| Position | floating; 12 from the screen sides, `max(21, keyboard + 8)` above the screen bottom: 21 with the keyboard down, 8 above it while up, and it rides on the keyboard's top edge as a swipe drags it down (never under it) | docked in the column (max 720), 16 above the window bottom |
 | Height | 50 single line; grows to 6 lines, then scrolls inside | 44; grows to 10 lines |
 | Leading | attach `plus` 20 pt `ink.primary`, circle hit 44, no fill | `plus` 15 pt, hit 28 |
 | Field | `TextField(axis: .vertical)`, answer body type, text inset 12 | same |
@@ -216,7 +216,7 @@ field live; tapping the glyph or sending ends it. A denied permission or a failu
 fix it (`Mikrofon izni yok`, `Konuşma tanıma izni yok`, `Türkçe dikte şu an kullanılamıyor`, `Dikte durdu`).
 
 **Jump to the newest message.** Shown once the owner is more than one screen above the bottom, 10 above the
-composer, centred: a glass circle 44 / 32 with `arrow.down` (`En yeni mesaja git`). While a run works it widens into
+composer and laid out inside the bottom bar (an iPhone bar takes touches only within its own frame), centred: a glass circle 44 / 32 with `arrow.down` (`En yeni mesaja git`). While a run works it widens into
 a capsule with the face (16 / 14) and the run's status in `ink.primary`, which changes only when the status does.
 Tap: animated scroll to the bottom, and following resumes. Following stops only when the owner moves the view away
 from the bottom (the content and the visible area keeping their heights); a growing answer, a re-flowing block or

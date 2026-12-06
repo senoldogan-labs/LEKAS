@@ -17,8 +17,8 @@ struct ChatScreen: View {
     @State private var sends = 0
     @State private var dictation = Dictation()
     @State private var attachments: [ComposerAttachment] = []
-    /// The home indicator's inset, or the keyboard's height while it is up.
-    @State private var bottomSafeArea: CGFloat = 0
+    /// How far the keyboard reaches into the window (0 while it is down); the bar ignores the home indicator's inset.
+    @State private var keyboardOverlap: CGFloat = 0
     private static let log = Logger(subsystem: "com.senoldogan.lekas", category: "attachments")
 
     var body: some View {
@@ -75,23 +75,24 @@ struct ChatScreen: View {
     /// the composer's glass; on the Mac it fades (tokens.md, Motion).
     private var bottomBar: some View {
         GlassEffectContainer(spacing: 12) {
-            Composer(
-                draft: $draft, attachments: $attachments, canAttach: model.acceptsAttachments, attach: attach,
-                retryUpload: retryUpload,
-                isFocused: $isComposing, isRunning: model.activeRunId != nil,
-                isRecording: dictation.isRecording, send: send, stop: { Task { await model.stop() } },
-                dictate: dictate
-            )
-            .glassEffectID("composer", in: glassSpace)
-            .overlay(alignment: .top) {
+            // The button is laid out inside the bar, not offset above it: on the iPhone a bar takes touches only
+            // within its own frame, so an offset button showed but never received the tap.
+            VStack(spacing: 10) {
                 if isFarFromBottom {
                     JumpButton(status: runningStatus, action: jumpToLatest)
                         .glassEffectID("jump", in: glassSpace)
-                        .offset(y: -(Tokens.Radius.jumpButton + 10))
                     #if os(macOS)
                         .transition(.opacity)
                     #endif
                 }
+                Composer(
+                    draft: $draft, attachments: $attachments, canAttach: model.acceptsAttachments, attach: attach,
+                    retryUpload: retryUpload,
+                    isFocused: $isComposing, isRunning: model.activeRunId != nil,
+                    isRecording: dictation.isRecording, send: send, stop: { Task { await model.stop() } },
+                    dictate: dictate
+                )
+                .glassEffectID("composer", in: glassSpace)
             }
         }
         #if os(iOS)
@@ -101,9 +102,12 @@ struct ChatScreen: View {
         #endif
         .frame(maxWidth: Tokens.Spacing.macColumnMaxWidth)
         .padding(.horizontal, Self.sideInset)
-        .padding(.bottom, Self.bottomInset(safeArea: bottomSafeArea))
+        .padding(.bottom, Self.bottomInset(keyboardOverlap: keyboardOverlap))
         .padding(.top, 8)
-        .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomSafeArea = $1 }
+        #if os(iOS)
+            .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { keyboardOverlap = $1 }
+            .ignoresSafeArea(.container, edges: .bottom)
+        #endif
     }
 
     /// The status of the run in flight; while text streams the capsule says `Yazıyor`.
@@ -183,15 +187,15 @@ struct ChatScreen: View {
 
     #if os(iOS)
         private static let sideInset: CGFloat = 12
-        /// 21 above the screen's bottom edge over the home indicator, 8 above the keyboard (components.md, Composer).
-        private static func bottomInset(safeArea: CGFloat) -> CGFloat {
-            safeArea > keyboardThreshold ? 8 : 21 - safeArea
+        /// 21 above the screen's bottom edge, 8 above the keyboard (components.md, Composer). The bar sits at
+        /// `max(21, keyboard + 8)` from the screen's bottom edge: continuous while a swipe drags the keyboard down, so
+        /// the composer always rides above it and never slides under it.
+        private static func bottomInset(keyboardOverlap: CGFloat) -> CGFloat {
+            max(8, 21 - keyboardOverlap)
         }
-        /// Taller than any home indicator inset, shorter than any keyboard.
-        private static let keyboardThreshold: CGFloat = 100
     #else
         private static let sideInset: CGFloat = 16
-        private static func bottomInset(safeArea: CGFloat) -> CGFloat { 16 }
+        private static func bottomInset(keyboardOverlap: CGFloat) -> CGFloat { 16 }
     #endif
 }
 

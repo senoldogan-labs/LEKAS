@@ -43,10 +43,7 @@ final class Dictation {
         }
         self.request = request
         isRecording = true
-        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            let text = result?.bestTranscription.formattedString
-            let isFinal = result?.isFinal ?? false
-            let failure = error.map { String(describing: $0) }
+        task = DictationCallbacks.recognize(request, with: recognizer) { [weak self] text, isFinal, failure in
             Task { @MainActor in self?.received(text: text, isFinal: isFinal, failure: failure, onText: onText) }
         }
     }
@@ -100,13 +97,7 @@ final class Dictation {
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         #endif
         let engine = AVAudioEngine()
-        let input = engine.inputNode
-        // The request is built to take buffers from the audio thread (Speech framework docs, "Recognizing speech in
-        // live audio"); nothing else touches it while the tap runs.
-        nonisolated(unsafe) let sink = request
-        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
-            sink.append(buffer)
-        }
+        DictationCallbacks.feed(request, from: engine.inputNode)
         engine.prepare()
         try engine.start()
         return engine
@@ -121,8 +112,35 @@ final class Dictation {
     }
 
     private static func speechAllowed() async -> Bool {
-        await withCheckedContinuation { continuation in
-            SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+        await withCheckedContinuation { DictationCallbacks.requestSpeechAuthorization($0) }
+    }
+}
+
+/// The callbacks the audio and speech frameworks call on their own queues. They are built here, outside the main
+/// actor: a closure written inside `Dictation` is main-actor isolated under Swift 6, and the runtime traps when a
+/// framework calls it on another queue (`dispatch_assert_queue`; the speech permission answer crashed the app on the
+/// iPhone this way).
+enum DictationCallbacks {
+    nonisolated static func requestSpeechAuthorization(_ continuation: CheckedContinuation<Bool, Never>) {
+        SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0 == .authorized) }
+    }
+
+    /// The request is built to take buffers from the audio thread (Speech framework docs, "Recognizing speech in live
+    /// audio"); nothing else touches it while the tap runs.
+    nonisolated static func feed(_ request: SFSpeechAudioBufferRecognitionRequest, from input: AVAudioInputNode) {
+        nonisolated(unsafe) let sink = request
+        input.installTap(onBus: 0, bufferSize: 1024, format: input.outputFormat(forBus: 0)) { buffer, _ in
+            sink.append(buffer)
+        }
+    }
+
+    /// Hands each result to `deliver` as plain values: the transcript so far, whether it is final, and the failure.
+    nonisolated static func recognize(
+        _ request: SFSpeechAudioBufferRecognitionRequest, with recognizer: SFSpeechRecognizer,
+        deliver: @escaping @Sendable (String?, Bool, String?) -> Void
+    ) -> SFSpeechRecognitionTask {
+        recognizer.recognitionTask(with: request) { result, error in
+            deliver(result?.bestTranscription.formattedString, result?.isFinal ?? false, error.map { String(describing: $0) })
         }
     }
 }
