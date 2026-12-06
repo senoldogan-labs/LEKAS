@@ -83,3 +83,20 @@ private func daemonEvents() throws -> [NumberedRunEvent] {
     let delta = NumberedRunEvent(seq: 0, event: .delta(text: "x"))
     #expect(throws: UnknownRunError(runId: "r9", seq: 0)) { try applying(.empty, delta, runId: "r9") }
 }
+
+@Test func theStatusLineSaysTheOwnerHoldsTheBrowserUntilTheyHandItBack() throws {
+    let events = [
+        NumberedRunEvent(seq: 0, event: .status(text: "Sayfayı açıyor")),
+        NumberedRunEvent(seq: 1, event: .held),
+        NumberedRunEvent(seq: 2, event: .released),
+    ]
+    var state = asking(.empty, prompt: "?", runId: "r1")
+    var lines: [ChatStatus?] = []
+    for event in events {
+        state = try applying(state, event, runId: "r1")
+        lines.append(state.status)
+    }
+    #expect(lines == [.working("Sayfayı açıyor"), .heldByOwner, .thinking])
+    #expect(state.activeRunId == "r1")
+    #expect(state.messages[1].text == "")
+}
