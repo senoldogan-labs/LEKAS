@@ -34,6 +34,6 @@ async def test_recorded_events_sit_between_the_engines_with_no_gap_and_none_afte
         await hub.wait_ended(run_id)
         with pytest.raises(NotRunning, match=run_id):
             await hub.record(run_id, released_events()[0])
-        recorded = await store.events(run_id, -1)
+        recorded = await store.events(run_id, -1, 10_000)
     assert [n.seq for n in recorded] == [0, 1, 2, 3, 4]
     assert [n.event.kind for n in recorded] == ["status", "held", "status", "status", "finished"]
