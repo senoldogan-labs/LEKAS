@@ -24,9 +24,9 @@ struct RootView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             #if os(iOS)
-                ChatScreen(problem: model.problem).toolbar { menu }
+                ChatScreen(model: model).toolbar { menu }
             #else
-                ChatScreen(problem: model.problem).navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                ChatScreen(model: model).navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #endif
         }
         .task(id: address) { await model.connect(to: address) }

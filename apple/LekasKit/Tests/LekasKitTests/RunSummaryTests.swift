@@ -19,3 +19,7 @@ import Testing
     let body = #"[{"run_id":"r1","prompt":"x","started_at":1,"state":"paused"}]"#
     #expect(throws: DecodingError.self) { try runSummaries(from: Data(body.utf8)) }
 }
+
+@Test func aStartedRunGivesItsId() throws {
+    #expect(try startedRunId(from: Data(#"{"run_id":"abc"}"#.utf8)) == "abc")
+}
