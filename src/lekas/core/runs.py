@@ -66,6 +66,34 @@ RunEvent = Annotated[
     Field(discriminator="kind"),
 ]
 
+RunState = Literal["running", "done", "failed"]
+
+
+class RunSummary(BaseModel):
+    """One run in the list of runs."""
+
+    model_config = ConfigDict(frozen=True)
+    run_id: str
+    prompt: str
+    started_at: float
+    state: RunState
+
+
+class NumberedEvent(BaseModel):
+    """A run event with its place in the run (0, 1, 2, ...), so a client can resume after `seq`."""
+
+    model_config = ConfigDict(frozen=True)
+    seq: int
+    event: RunEvent
+
+
+def state_after(event: RunEvent) -> RunState | None:
+    """The run state an event leads to, or None when the run goes on."""
+    if isinstance(event, FinishedEvent):
+        return "done" if event.ok else "failed"
+    return None
+
+
 _STATUS_BY_TOOL: dict[str, str] = {
     "Bash": "Komut çalıştırıyor",
     "Read": "Dosya okuyor",
