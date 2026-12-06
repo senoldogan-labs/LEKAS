@@ -1,0 +1,24 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Order</title></head>
+<body>
+<h1>Checkout</h1>
+<form id="order" onsubmit="event.preventDefault(); send()">
+  <label>Email <input name="email"></label>
+  <button type="submit">Place order</button>
+</form>
+<p id="status"></p>
+<script>
+  // A slow server: the form goes after 600 ms, then the page keeps changing for a while, then the URL moves.
+  function send() {
+    document.getElementById("status").textContent = "Sending…";
+    setTimeout(() => {
+      document.getElementById("order").remove();
+      let ticks = 0;
+      const timer = setInterval(() => {
+        document.getElementById("status").textContent = `Confirming ${++ticks}`;
+        if (ticks === 4) { clearInterval(timer); history.pushState({}, "", "#done"); }
+      }, 100);
+    }, 600);
+  }
+</script>
+</body></html>
