@@ -15,6 +15,7 @@ from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, query
 
 from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
+from lekas.core.status import StatusTracker
 from lekas.engine.translate import run_events_of
 
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Task", "TodoWrite")
@@ -43,6 +44,7 @@ def engine_options(
 async def run_prompt(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[RunEvent]:
     """Run one prompt to its end, yielding the status line, answer pieces, tool calls and the final result."""
     yield StatusEvent(kind="status", text=THINKING_STATUS)
+    status = StatusTracker()
     async for message in query(prompt=prompt, options=options):
-        for event in run_events_of(message):
+        for event in run_events_of(message, status):
             yield event
