@@ -73,13 +73,13 @@ name = "core is pure: it imports no other LEKAS layer"
 type = "forbidden"
 source_modules = ["lekas.core"]
 forbidden_modules = [
-    "lekas.server", "lekas.cli", "lekas.engine", "lekas.store", "lekas.browser", "claude_agent_sdk", "aiosqlite", "playwright",
+    "lekas.server", "lekas.cli", "lekas.engine", "lekas.store", "lekas.browser", "lekas.desktop", "claude_agent_sdk", "aiosqlite", "playwright",
 ]
 
 [[tool.importlinter.contracts]]
-name = "layers: cli over server over engine over browser over core"
+name = "layers: cli over server over engine and store over the tools over core"
 type = "layers"
-layers = ["lekas.cli", "lekas.server", "lekas.engine | lekas.store", "lekas.browser", "lekas.core"]
+layers = ["lekas.cli", "lekas.server", "lekas.engine | lekas.store", "lekas.browser | lekas.desktop", "lekas.core"]
 
 [dependency-groups]
 dev = [
