@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from lekas.browser.registry import RunBrowsers
-from lekas.core.screen import ScreenFrame, ScreenIdle, ScreenItem
+from lekas.core.screen import ScreenFrame, ScreenHeld, ScreenIdle, ScreenItem, ScreenReleased
 from lekas.server.routes import Live
 from lekas.server.sse import SSE_HEADERS, with_heartbeat
 
@@ -16,9 +16,15 @@ IDLE_FRAME = "event: idle\ndata: {}\n\n"
 
 def screen_sse(item: ScreenItem) -> str:
     """One SSE frame of the screen stream: `frame` with the picture, or `idle`."""
-    if isinstance(item, ScreenFrame):
-        return f"event: frame\ndata: {item.model_dump_json()}\n\n"
-    return IDLE_FRAME
+    match item:
+        case ScreenFrame():
+            return f"event: frame\ndata: {item.model_dump_json()}\n\n"
+        case ScreenHeld():
+            return f"event: held\ndata: {item.model_dump_json()}\n\n"
+        case ScreenReleased():
+            return f"event: released\ndata: {item.model_dump_json()}\n\n"
+        case ScreenIdle():
+            return IDLE_FRAME
 
 
 async def _idle_for_good() -> AsyncGenerator[ScreenItem]:
@@ -65,10 +71,11 @@ def screen_router(live: Live, browsers: RunBrowsers) -> APIRouter:
         description=(
             "Server-Sent Events of the run's browser tab. `event: frame`, `data: {url, title, width, height, jpeg}`: "
             "a JPEG picture (base64) of the tab, where width and height are the page's viewport in CSS pixels when it "
-            "was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). A reader that falls "
-            "behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is cast only "
-            "while somebody watches. A `: ping` comment arrives after every 15 s without an event. The stream ends "
-            "when the run ends."
+            "was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). `event: held` and "
+            '`event: released`, `data: {"by": "owner"}`: the owner took the browser over or handed it back. A reader '
+            "that falls behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is "
+            "cast only while somebody watches. A `: ping` comment arrives after every 15 s without an event. The "
+            "stream ends when the run ends."
         ),
     )
     async def watch_screen(run_id: str) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction] -- registered

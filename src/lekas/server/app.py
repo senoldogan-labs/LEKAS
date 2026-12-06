@@ -14,6 +14,7 @@ from lekas.server.hub import RunHub, Runner
 from lekas.server.memory_routes import memory_router
 from lekas.server.routes import Live, runs_router, steer_router
 from lekas.server.screen_routes import screen_router
+from lekas.server.takeover import release_before_stop, takeover_router
 from lekas.store.runs import RunStore
 
 
@@ -31,7 +32,9 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         async with RunStore(home / "lekas.sqlite3") as store:
-            live.store, live.hub = store, RunHub(store, runner, inboxes=inboxes)
+            hub = RunHub(store, runner, inboxes=inboxes)
+            hub.add_stop_hook(lambda run_id: release_before_stop(hub, browsers, run_id))
+            live.store, live.hub = store, hub
             yield
 
     app = FastAPI(title="LEKAS", version=version("lekas"), lifespan=lifespan)
@@ -43,5 +46,6 @@ def create_app(
     app.include_router(runs_router(live))
     app.include_router(steer_router(live))
     app.include_router(screen_router(live, browsers))
+    app.include_router(takeover_router(live, browsers))
     app.include_router(memory_router(home / "lekas.sqlite3"))
     return app

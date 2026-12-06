@@ -1,5 +1,7 @@
 """What a run's live screen sends to the apps: one picture of the run's tab at a time, or `idle` when it has none."""
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 FRAME_QUALITY = 80  # JPEG quality of a screencast frame
@@ -24,7 +26,21 @@ class ScreenIdle(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
-type ScreenItem = ScreenFrame | ScreenIdle
+class ScreenHeld(BaseModel):
+    """The owner took the run's browser over."""
+
+    model_config = ConfigDict(frozen=True)
+    by: Literal["owner"]
+
+
+class ScreenReleased(BaseModel):
+    """The owner handed the run's browser back."""
+
+    model_config = ConfigDict(frozen=True)
+    by: Literal["owner"]
+
+
+type ScreenItem = ScreenFrame | ScreenIdle | ScreenHeld | ScreenReleased
 
 
 class CdpFrameMetadata(BaseModel):
