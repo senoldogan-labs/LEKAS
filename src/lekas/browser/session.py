@@ -11,7 +11,9 @@ from urllib.parse import urlsplit
 from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.core.browser import PageView
+from lekas.browser.act import StepLimits, run_step
+from lekas.core.act import Step, StepOutcome, act_report, check_steps
+from lekas.core.browser import PageView, page_view_text
 from lekas.core.outline import Outline, fit_outline, outline_lines, parse_snapshot
 
 _SCHEMES = frozenset({"http", "https", "file", "about"})
@@ -37,6 +39,7 @@ class Limits:
     snapshot_ms: float  # the full snapshot's time limit before the partial one is taken
     partial_depth: int  # how many levels the partial snapshot of a heavy page keeps
     load_ms: float  # how long opening waits for the page's load event after its DOM is ready
+    steps: StepLimits  # how long an act step waits for its element, and how long a click is watched
 
 
 class BrowserSession:
@@ -48,6 +51,7 @@ class BrowserSession:
         self._tabs: dict[str, Page] = {}
         self._ids = (f"t{n}" for n in itertools.count(1))
         self._last: str | None = None
+        self._outlines: dict[str, list[str]] = {}  # the outline each tab showed last, to report what an act changed
 
     def page(self, tab: str | None) -> tuple[str, Page]:
         """The tab of the given id, or the tab used last; raises when there is none."""
@@ -90,7 +94,22 @@ class BrowserSession:
             snapshot = await self._partial(page)
         height = float(str(await page.evaluate("String(innerHeight)")))  # pyright: ignore[reportAny] -- a JS string
         outline: Outline = fit_outline(outline_lines(parse_snapshot(snapshot)), self._limits.outline_chars, height)
+        self._outlines[tab_id] = outline.text.split("\n")
         return PageView(tab=tab_id, url=page.url, title=await page.title(), outline=outline.text, partial=partial)
+
+    async def act(self, steps: list[Step], tab: str | None) -> str:
+        """Run a batch of steps, stopping at the first failure; report each step and what changed on the page."""
+        check_steps(steps)
+        tab_id, page = self.page(tab)
+        before = self._outlines.get(tab_id) or (await self.view(tab_id)).outline.split("\n")
+        outcomes: list[StepOutcome] = []
+        for step in steps:
+            outcomes.append(await run_step(page, step, self._limits.steps))
+            if outcomes[-1].failed:
+                break
+        view = await self.view(tab_id)
+        header = page_view_text(view).split("\n", 1)[0]
+        return act_report(outcomes, header, before, view.outline.split("\n"))
 
     async def _partial(self, page: Page) -> str:
         try:

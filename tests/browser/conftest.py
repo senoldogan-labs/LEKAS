@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from playwright.async_api import async_playwright
 
+from lekas.browser.act import StepLimits
 from lekas.browser.chrome import launch_headless, profile_dir
 from lekas.browser.session import BrowserSession, Limits
 
@@ -18,7 +19,13 @@ def anyio_backend() -> str:
 @pytest.fixture
 def limits() -> Limits:
     """Limits roomy enough for a slow CI runner."""
-    return Limits(outline_chars=6000, snapshot_ms=5000, partial_depth=4, load_ms=1500)
+    return Limits(
+        outline_chars=6000,
+        snapshot_ms=5000,
+        partial_depth=4,
+        load_ms=1500,
+        steps=StepLimits(action_ms=2000, settle_ms=300),
+    )
 
 
 @pytest.fixture
