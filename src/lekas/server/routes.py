@@ -7,16 +7,19 @@ from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import UUID4, BaseModel, Field
 
+from lekas.core.attachments import MAX_ATTACHMENTS_PER_RUN, prompt_with
 from lekas.core.runs import RunSummary
 from lekas.server.hub import NotRunning, RunHub
 from lekas.server.sse import HEARTBEAT_SECONDS, HIGH_WATER_HEADER, SSE_HEADERS, sse_frame, with_heartbeat
+from lekas.store.attachments import AttachmentStore, UnknownAttachment
 from lekas.store.runs import RunStore
 
 
 class StartRun(BaseModel):
-    """What the owner asks for."""
+    """What the owner asks for, with the ids of files uploaded to POST /attachments."""
 
     prompt: str
+    attachments: list[str] = Field(default_factory=list, max_length=MAX_ATTACHMENTS_PER_RUN)
 
 
 class RunStarted(BaseModel):
@@ -65,13 +68,19 @@ class Live:
         return self.store
 
 
-def runs_router(live: Live) -> APIRouter:
-    """The /runs endpoints over the daemon's live hub and store."""
+def runs_router(live: Live, attachments: AttachmentStore) -> APIRouter:
+    """The /runs endpoints over the daemon's live hub and store; runs may name files in `attachments`."""
     router = APIRouter()
 
-    @router.post("/runs", operation_id="startRun", status_code=201)
+    @router.post(
+        "/runs", operation_id="startRun", status_code=201, responses={422: {"description": "An unknown attachment id."}}
+    )
     async def start_run(body: StartRun) -> RunStarted:  # pyright: ignore[reportUnusedFunction] -- registered
-        return RunStarted(run_id=await live.running_hub().start(body.prompt))
+        try:
+            files = attachments.find(body.attachments)
+        except UnknownAttachment as error:
+            raise HTTPException(422, str(error)) from error
+        return RunStarted(run_id=await live.running_hub().start_with(body.prompt, prompt_with(body.prompt, files)))
 
     @router.get("/runs", operation_id="listRuns")
     async def list_runs(limit: int = 50) -> list[RunSummary]:  # pyright: ignore[reportUnusedFunction] -- registered

@@ -10,11 +10,13 @@ from fastapi import FastAPI
 from lekas.browser.registry import RunBrowsers
 from lekas.core.models import Health, health_of
 from lekas.engine.inbox import Inboxes
+from lekas.server.attachment_routes import attachments_router
 from lekas.server.hub import RunHub, Runner
 from lekas.server.memory_routes import memory_router
 from lekas.server.routes import Live, runs_router, steer_router
 from lekas.server.screen_routes import screen_router
 from lekas.server.takeover import release_before_stop, takeover_router
+from lekas.store.attachments import AttachmentStore
 from lekas.store.runs import RunStore
 
 
@@ -43,7 +45,9 @@ def create_app(
     def get_health() -> Health:  # pyright: ignore[reportUnusedFunction] -- registered by the decorator
         return health_of(version("lekas"))
 
-    app.include_router(runs_router(live))
+    attachments = AttachmentStore(home / "attachments")
+    app.include_router(runs_router(live, attachments))
+    app.include_router(attachments_router(attachments))
     app.include_router(steer_router(live))
     app.include_router(screen_router(live, browsers))
     app.include_router(takeover_router(live, browsers))

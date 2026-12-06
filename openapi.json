@@ -1,6 +1,35 @@
 {
   "components": {
     "schemas": {
+      "Attachment": {
+        "description": "One uploaded file, as the API reports it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mime",
+          "size"
+        ],
+        "title": "Attachment",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -31,6 +60,10 @@
       "Health": {
         "description": "The daemon's answer to a liveness check.",
         "properties": {
+          "attachments": {
+            "title": "Attachments",
+            "type": "boolean"
+          },
           "status": {
             "const": "ok",
             "title": "Status",
@@ -43,7 +76,8 @@
         },
         "required": [
           "status",
-          "version"
+          "version",
+          "attachments"
         ],
         "title": "Health",
         "type": "object"
@@ -159,8 +193,16 @@
         "type": "object"
       },
       "StartRun": {
-        "description": "What the owner asks for.",
+        "description": "What the owner asks for, with the ids of files uploaded to POST /attachments.",
         "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Attachments",
+            "type": "array"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
@@ -276,6 +318,62 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/attachments": {
+      "post": {
+        "description": "The body is the file's raw bytes (not multipart). `X-Lekas-Filename` is the percent-encoded UTF-8 file name; `Content-Type` is its mime type. Start a run with the returned id in `attachments`.",
+        "operationId": "uploadAttachment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-lekas-filename",
+            "required": true,
+            "schema": {
+              "title": "X-Lekas-Filename",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "content-type",
+            "required": false,
+            "schema": {
+              "default": "application/octet-stream",
+              "title": "Content-Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "No usable file name."
+          },
+          "413": {
+            "description": "The file is over 50 MB."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Attachment"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -453,14 +551,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "An unknown attachment id."
           }
         },
         "summary": "Start Run"
