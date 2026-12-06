@@ -61,7 +61,7 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     serve_parser = commands.add_parser("serve", help="run the daemon")
     serve_parser.add_argument("--host", default="127.0.0.1")
-    serve_parser.add_argument("--port", type=int, default=8765)
+    serve_parser.add_argument("--port", type=int, default=8780)  # Dot still holds 8765
     commands.add_parser("openapi", help="print the API contract")
     args = parser.parse_args(namespace=Arguments())
     if args.command == "serve":

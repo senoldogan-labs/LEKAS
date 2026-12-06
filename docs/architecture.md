@@ -32,6 +32,7 @@ Mac app   ──┘   (openapi.json)  (Python)    └─ LEKAS MCP server (in-pr
 - **Apps:** one SwiftUI app for macOS and iOS. `apple/LekasKit` holds the platform-free parts (models generated from
   `openapi.json`, the SSE parser, view-state reducers) and is tested on Linux. The network transport is Darwin-only
   behind a protocol. The phone reaches the Mac over Tailscale with a token from first pairing; APNs for push.
+  Reconnecting, cursors, idempotent commands and the outbox: docs/connectivity.md.
 - **Contract:** FastAPI's OpenAPI schema is committed as `openapi.json`; a test fails when it drifts from the code.
 
 ## Core v1
