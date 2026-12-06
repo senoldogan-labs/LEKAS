@@ -1,18 +1,33 @@
 """The FastAPI application of the daemon."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from importlib.metadata import version
+from pathlib import Path
 
 from fastapi import FastAPI
 
 from lekas.core.models import Health, health_of
+from lekas.server.hub import RunHub, Runner
+from lekas.server.routes import Live, runs_router
+from lekas.store.runs import RunStore
 
 
-def create_app() -> FastAPI:
-    """Build the daemon's API. The OpenAPI schema of this app is the contract with the Apple apps."""
-    app = FastAPI(title="LEKAS", version=version("lekas"))
+def create_app(home: Path, runner: Runner) -> FastAPI:
+    """Build the daemon's API over the store in `home`. Its OpenAPI schema is the contract with the Apple apps."""
+    live = Live(hub=None, store=None)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
+        async with RunStore(home / "lekas.sqlite3") as store:
+            live.store, live.hub = store, RunHub(store, runner)
+            yield
+
+    app = FastAPI(title="LEKAS", version=version("lekas"), lifespan=lifespan)
 
     @app.get("/health", operation_id="getHealth")
     def get_health() -> Health:  # pyright: ignore[reportUnusedFunction] -- registered by the decorator
         return health_of(version("lekas"))
 
+    app.include_router(runs_router(live))
     return app
