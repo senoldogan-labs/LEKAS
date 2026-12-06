@@ -76,13 +76,29 @@ public func asking(_ state: ChatState, prompt: String, runId: String) -> ChatSta
     return next
 }
 
-/// The chat after one event of `runId`. Events at or before the answer's `lastSeq` are replays and change nothing.
-public func applying(_ state: ChatState, _ numbered: NumberedRunEvent, runId: String) throws -> ChatState {
+/// What the chat did with one event of a run.
+public enum EventOutcome: Equatable, Sendable {
+    /// The event was next in line: the chat after it.
+    case applied(ChatState)
+    /// The event is at or before the answer's `lastSeq`, a replay: nothing changed.
+    case duplicate
+    /// Events were skipped: the answer wants `expected` (its `lastSeq + 1`) and got `actual`. Nothing changed; the
+    /// connection resumes the run with `?after=lastSeq` instead of folding the later event in.
+    case gap(expected: Int, actual: Int)
+}
+
+/// The chat after one event of `runId`. Only the event right after the answer's `lastSeq` is folded in: an older
+/// one is a `duplicate`, a later one is a `gap`, and neither changes the chat.
+public func applying(_ state: ChatState, _ numbered: NumberedRunEvent, runId: String) throws -> EventOutcome {
     guard let index = state.messages.lastIndex(where: { $0.id == runId && $0.role == .lekas }) else {
         throw UnknownRunError(runId: runId, seq: numbered.seq)
     }
-    if numbered.seq <= state.messages[index].lastSeq {
-        return state
+    let expected = state.messages[index].lastSeq + 1
+    if numbered.seq < expected {
+        return .duplicate
+    }
+    if numbered.seq > expected {
+        return .gap(expected: expected, actual: numbered.seq)
     }
     var next = state
     next.messages[index] = answer(state.messages[index], after: numbered.event)
@@ -91,7 +107,7 @@ public func applying(_ state: ChatState, _ numbered: NumberedRunEvent, runId: St
         next.status = status(after: numbered.event, current: state.status)
         next.activeRunId = isEnd(numbered.event) ? nil : runId
     }
-    return next
+    return .applied(next)
 }
 
 /// LEKAS's answer after one event.
