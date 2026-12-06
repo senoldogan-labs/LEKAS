@@ -1,0 +1,23 @@
+# A second run, with no shared conversation: only the memory store can answer.
+name = "memory-recall"
+prompt = "What is my eval codeword?"
+tags = ["memory"]
+
+[[checks]]
+kind = "answer_contains"
+text = "turquoise-47"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__memory_search"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 4
+
+[[checks]]
+kind = "max_seconds"
+limit = 60

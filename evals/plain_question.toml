@@ -1,0 +1,19 @@
+# The baseline for speed: no tool should be needed, so the first token should come fast.
+name = "plain-question"
+prompt = "What is the capital of France? Answer with one word."
+
+[[checks]]
+kind = "answer_contains"
+text = "Paris"
+
+[[checks]]
+kind = "no_tool_called"
+prefix = ""
+
+[[checks]]
+kind = "max_turns"
+limit = 1
+
+[[checks]]
+kind = "max_seconds"
+limit = 30
