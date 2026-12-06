@@ -129,7 +129,12 @@ def test_a_repeated_status_is_not_sent_again_and_the_page_is_learnt_from_the_ans
             )
         ]
     )
-    assert run_events_of(answer, status) == [ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True)]
+    assert run_events_of(answer, status) == [
+        ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True),
+        StatusEvent(
+            kind="status", text="Düşünüyor", target=None
+        ),  # no tool is in flight: the model is what is waited on
+    ]
     click = ToolUseBlock(id="t2", name="mcp__lekas__browser_act", input={"steps": [{"do": "click", "ref": "e1"}]})
     first = run_events_of(AssistantMessage(content=[click], model="m"), status)
     assert first[0] == StatusEvent(kind="status", text="Sayfada tıklanıyor", target="duunitori.fi")

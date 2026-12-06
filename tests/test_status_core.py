@@ -176,3 +176,11 @@ def test_the_desktop_app_is_the_one_last_named_and_forgotten_when_the_front_app_
     assert status.on_tool_use("d", f"{D}act", {"steps": []}) == StatusEvent(
         kind="status", text="Mac'te çalışılıyor", target=None
     )
+
+
+def test_the_line_goes_back_to_thinking_only_when_the_last_tool_in_flight_has_answered() -> None:
+    status = StatusTracker()
+    status.on_tool_use("a", "Bash", {})
+    status.on_tool_use("b", "Read", {})
+    assert status.on_tool_result("a", "x") is None
+    assert status.on_tool_result("b", "x") == StatusEvent(kind="status", text="Düşünüyor", target=None)

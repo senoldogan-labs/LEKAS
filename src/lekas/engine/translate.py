@@ -78,9 +78,9 @@ def _from_user(message: UserMessage, status: StatusTracker) -> list[RunEvent]:
     if isinstance(message.content, str):
         return []
     results = [block for block in message.content if isinstance(block, ToolResultBlock)]
-    for block in results:
-        status.on_tool_result(block.tool_use_id, _result_text(block))
-    return [ToolDoneEvent(kind="tool_done", tool_id=b.tool_use_id, ok=not b.is_error) for b in results]
+    done: list[RunEvent] = [ToolDoneEvent(kind="tool_done", tool_id=b.tool_use_id, ok=not b.is_error) for b in results]
+    lines = [status.on_tool_result(block.tool_use_id, _result_text(block)) for block in results]
+    return [*done, *(line for line in lines if line is not None)]
 
 
 def _from_result(message: ResultMessage) -> list[RunEvent]:

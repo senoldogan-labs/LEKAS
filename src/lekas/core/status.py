@@ -160,7 +160,8 @@ class StatusTracker:
     """The status line of one run: the verb of each tool call, with the page or app it acts on, coalesced.
 
     ``on_tool_use`` answers the event to show, or None when it would repeat what is shown. ``on_tool_result`` lets the
-    browser's own answer (a page header, "now at …") correct the host after a click that navigated.
+    browser's own answer (a page header, "now at …") correct the host after a click that navigated, and takes the line
+    back to thinking when the last tool in flight has answered: then the model is what the run waits on.
     """
 
     def __init__(self) -> None:
@@ -172,19 +173,20 @@ class StatusTracker:
     def on_tool_use(self, tool_id: str, tool: str, tool_input: Mapping[str, object]) -> StatusEvent | None:
         """The status event for a tool call, or None when the line already says it."""
         self._calls[tool_id] = tool
-        status = self._status(tool, tool_input)
+        return self._show(self._status(tool, tool_input))
+
+    def on_tool_result(self, tool_id: str, text: str) -> StatusEvent | None:
+        """Learn the host a browser call ended on from its answer; the thinking line once no tool is in flight."""
+        if self._calls.pop(tool_id, "").startswith(f"{LEKAS_PREFIX}browser_"):
+            found = _NOW_AT.search(text) or _PAGE_HEADER.search(text)
+            self._host = safe_host(found.group(1)) if found is not None else self._host
+        return None if self._calls else self._show(Status(THINKING_STATUS, None))
+
+    def _show(self, status: Status) -> StatusEvent | None:
         if status == self._shown:
             return None
         self._shown = status
         return StatusEvent(kind="status", text=status.text, target=status.target)
-
-    def on_tool_result(self, tool_id: str, text: str) -> None:
-        """Learn the host a browser call ended on from its answer."""
-        if not self._calls.pop(tool_id, "").startswith(f"{LEKAS_PREFIX}browser_"):
-            return
-        found = _NOW_AT.search(text) or _PAGE_HEADER.search(text)
-        if found is not None:
-            self._host = safe_host(found.group(1))
 
     def _status(self, tool: str, tool_input: Mapping[str, object]) -> Status:
         if tool == "WebFetch":
