@@ -65,6 +65,11 @@ thumbnails, radius 10 / 8, 8 apart.
 **LEKAS turn.** No bubble, no avatar, no label, full column width, leading-aligned, `ink.primary`. Order: chips →
 text → (chips → text)… → status line while running, finished line after.
 
+Streaming text flows at a steady pace: each answer keeps a reveal buffer and releases characters at the measured
+arrival rate, never more than 250 ms behind what arrived, and drains the rest within 150 ms after the run ends. No
+fade per word; the screen updates at most every 50 ms. While the owner is at the bottom the transcript follows
+without animation; once they scroll up it stays put.
+
 - Headings: answer heading 1 / 2; 16 above, 8 below. Lists: `•` or numbers in `ink.secondary`, indent 20 / 16,
   4 between items.
 - Links: `ink.primary` with a 1 px underline at 35 % `ink.primary`; underline 100 % on hover or press. Tap opens
