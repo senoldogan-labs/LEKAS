@@ -67,7 +67,9 @@
             "enum": [
               "running",
               "done",
-              "failed"
+              "failed",
+              "stopped",
+              "interrupted"
             ],
             "title": "State",
             "type": "string"
@@ -321,6 +323,45 @@
           }
         },
         "summary": "Follow Run"
+      }
+    },
+    "/runs/{run_id}/stop": {
+      "post": {
+        "operationId": "stopRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stop Run"
       }
     }
   }
