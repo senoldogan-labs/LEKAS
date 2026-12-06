@@ -24,6 +24,10 @@ iPhone / Mac app ── HTTPS (Tailscale serve, tailnet only) ── 127.0.0.1:8
 - **Run events** have a per-run, gap-free, increasing `seq` (store-assigned). `GET /runs/{id}/events?after=N`
   replays from the store, then follows live, without a gap or a duplicate at the seam. The SSE `id:` is the seq, so
   `Last-Event-ID` resumes too. The client keeps the last seq per open run and drops any event at or below it.
+- **Answer text is batched at the engine, before the store and the wire:** the first text of a turn goes out at once,
+  later adjacent pieces merge until 50 ms pass or 2 KB collect, and any other event (status, tool, limit, finished)
+  flushes the waiting text first. A fast model so costs a few rows and frames per second, not one per token, and `seq`
+  stays gap-free because it is assigned after batching.
 - **The run list** has its own cursor: every change to a run's summary (created, state, title) takes the next value
   of one global `revision`. `GET /changes?after=R` streams summaries changed after R. Global event ids are not used
   for ordering across runs: they are not meaningful between runs.
