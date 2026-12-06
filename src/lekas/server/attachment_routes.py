@@ -3,9 +3,10 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException, Request
+from fastapi.responses import FileResponse
 
 from lekas.core.attachments import Attachment, BadAttachmentName, file_name_of
-from lekas.store.attachments import AttachmentStore, AttachmentTooLarge
+from lekas.store.attachments import AttachmentStore, AttachmentTooLarge, UnknownAttachment
 
 
 def attachments_router(store: AttachmentStore) -> APIRouter:
@@ -35,5 +36,18 @@ def attachments_router(store: AttachmentStore) -> APIRouter:
             return await store.save(name, content_type, request.stream())
         except AttachmentTooLarge as error:
             raise HTTPException(413, str(error)) from error
+
+    @router.get(
+        "/attachments/{attachment_id}",
+        operation_id="getAttachment",
+        response_class=FileResponse,
+        responses={404: {"description": "No upload has this id."}},
+    )
+    async def get_attachment(attachment_id: str) -> FileResponse:  # pyright: ignore[reportUnusedFunction] -- registered
+        try:
+            [(attachment, path)] = store.find([attachment_id])
+        except UnknownAttachment as error:
+            raise HTTPException(404, str(error)) from error
+        return FileResponse(path, media_type=attachment.mime, filename=attachment.name)
 
     return router
