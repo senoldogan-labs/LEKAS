@@ -11,6 +11,16 @@ class CFObject(Protocol):
     """An opaque Core Foundation object (an image, an image source, an accessibility element...)."""
 
 
+class CGPoint(Protocol):
+    x: float
+    y: float
+
+
+class CGSize(Protocol):
+    width: float
+    height: float
+
+
 class NSURL(Protocol):
     def lastPathComponent(self) -> str: ...
 
@@ -68,6 +78,26 @@ class Quartz(Protocol):
 
     def CGImageDestinationFinalize(self, destination: CFObject) -> bool: ...
 
+    def CGPointMake(self, x: float, y: float) -> CGPoint: ...
+
+    def CGEventCreate(self, source: None) -> CFObject: ...
+
+    def CGEventGetLocation(self, event: CFObject) -> CGPoint: ...
+
+    def CGEventCreateKeyboardEvent(self, source: None, key_code: int, down: bool) -> CFObject: ...  # noqa: FBT001 - C API
+
+    def CGEventKeyboardSetUnicodeString(self, event: CFObject, length: int, text: str) -> None: ...
+
+    def CGEventSetFlags(self, event: CFObject, flags: int) -> None: ...
+
+    def CGEventPostToPid(self, pid: int, event: CFObject) -> None: ...
+
+    def CGEventCreateMouseEvent(self, source: None, kind: int, at: CGPoint, button: int) -> CFObject: ...
+
+    def CGEventPost(self, tap: int, event: CFObject) -> None: ...
+
+    def CGWarpMouseCursorPosition(self, at: CGPoint) -> int: ...
+
 
 class ApplicationServices(Protocol):
     def AXIsProcessTrusted(self) -> bool: ...
@@ -77,6 +107,12 @@ class ApplicationServices(Protocol):
     def AXUIElementCopyAttributeValue(
         self, element: CFObject, attribute: str, out: None
     ) -> tuple[int, CFObject | Sequence[CFObject] | None]: ...
+
+    def AXUIElementPerformAction(self, element: CFObject, action: str) -> int: ...
+
+    def AXUIElementSetAttributeValue(self, element: CFObject, attribute: str, value: str | bool) -> int: ...  # noqa: FBT001 - C API
+
+    def AXValueGetValue(self, value: CFObject, kind: int, out: None) -> tuple[bool, object]: ...
 
     def AXUIElementCopyMultipleAttributeValues(
         self, element: CFObject, attributes: Sequence[str], options: int, out: None

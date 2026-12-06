@@ -8,7 +8,9 @@ from claude_agent_sdk import SdkMcpTool, ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from lekas.core.desktop import Rect, Window, picture_text
+from lekas.core.desktop_act import AnyStep
 from lekas.desktop import capture
+from lekas.desktop.act import run_steps
 from lekas.desktop.session import DesktopSession, snapshot_text, take_snapshot
 
 type DesktopTool = SdkMcpTool[dict[str, JsonValue]]
@@ -63,6 +65,14 @@ def snapshot(session: DesktopSession, request: SnapshotInput) -> ToolResult:
     return ToolResult(content=[TextContent(text=snapshot_text(session.last))])
 
 
+class ActInput(BaseModel):
+    """What desktop_act takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    steps: list[AnyStep] = Field(min_length=1, max_length=20, description="Steps, done in order.")
+
+
 def screenshot(request: ScreenshotInput) -> ToolResult:
     """A screenshot as an MCP image plus one line that maps its pixels to screen points."""
     x, y, width, height = request.x, request.y, request.width, request.height
@@ -90,7 +100,20 @@ def desktop_tools(session: DesktopSession) -> list[DesktopTool]:
         result = await asyncio.to_thread(snapshot, session, SnapshotInput.model_validate(arguments))
         return result.model_dump(mode="json")
 
+    async def _act(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        steps = ActInput.model_validate(arguments).steps
+        text = await asyncio.to_thread(run_steps, session, steps)
+        return ToolResult(content=[TextContent(text=text)]).model_dump(mode="json")
+
     return [
+        SdkMcpTool(
+            name="desktop_act",
+            description="Do steps in the app of the last desktop_snapshot, by ref: press, set_value, type (text), keys "
+            "(chord like cmd+s), click (screen point; moves the pointer). Each step reports what changed in the "
+            "window, with the new refs, so no new snapshot is needed to go on.",
+            input_schema=ActInput.model_json_schema(),
+            handler=_act,
+        ),
         SdkMcpTool(
             name="desktop_snapshot",
             description="Read an app's front window through Accessibility as a compact outline: one line per element, "

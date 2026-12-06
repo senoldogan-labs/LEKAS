@@ -18,6 +18,7 @@ class Snapshot:
     outline: Outline
     elements: dict[tuple[int, ...], CFObject]
     budget_hit: bool
+    max_lines: int
 
 
 @dataclass
@@ -29,9 +30,13 @@ class DesktopSession:
 
 def take_snapshot(app: str | None, max_lines: int) -> Snapshot:
     """Read the front window of ``app`` (or of the frontmost window's app) as an outline with refs."""
-    window = capture.front_window(app)
+    return snapshot_of(capture.front_window(app), max_lines)
+
+
+def snapshot_of(window: Window, max_lines: int) -> Snapshot:
+    """Read ``window``'s app's front window as an outline with refs."""
     tree, walk = ax.read_window(window.pid, max_lines * ELEMENTS_PER_LINE)
-    return Snapshot(window, outline_of(tree, max_lines), walk.elements, walk.budget <= 0)
+    return Snapshot(window, outline_of(tree, max_lines), walk.elements, walk.budget <= 0, max_lines)
 
 
 def snapshot_text(snapshot: Snapshot) -> str:
