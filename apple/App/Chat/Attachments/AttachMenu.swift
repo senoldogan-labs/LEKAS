@@ -2,13 +2,14 @@ import PhotosUI
 import SwiftUI
 import os
 
-/// The composer's `plus` (components.md, Composer): Fotoğraflar (images and videos), Dosyalar.
+/// The composer's `plus` (components.md, Composer): Fotoğraflar (images and videos), Kamera on the iPhone, Dosyalar.
 /// Each pick becomes a `ComposerAttachment` handed to `add`; photos are downscaled to JPEG, videos and files go as
 /// they are.
 struct AttachMenu: View {
     let add: (ComposerAttachment) -> Void
     @State private var isPickingPhotos = false
     @State private var isPickingFiles = false
+    @State private var isTakingPhoto = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var problem: String?
     private static let log = Logger(subsystem: "com.senoldogan.lekas", category: "attachments")
@@ -16,6 +17,11 @@ struct AttachMenu: View {
     var body: some View {
         Menu {
             Button("Fotoğraflar", systemImage: "photo.on.rectangle") { isPickingPhotos = true }
+            #if os(iOS)
+                if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                    Button("Kamera", systemImage: "camera") { isTakingPhoto = true }
+                }
+            #endif
             Button("Dosyalar", systemImage: "folder") { isPickingFiles = true }
         } label: {
             Label("Ekle", systemImage: "plus")
@@ -42,6 +48,14 @@ struct AttachMenu: View {
                 report(error)
             }
         }
+        #if os(iOS)
+            .fullScreenCover(isPresented: $isTakingPhoto) {
+                CameraPicker { taken in
+                    do { add(try taken.get()) } catch { report(error) }
+                }
+                .ignoresSafeArea()
+            }
+        #endif
         .alert("Ek eklenemedi", isPresented: .constant(problem != nil)) {
             Button("Tamam") { problem = nil }
         } message: {

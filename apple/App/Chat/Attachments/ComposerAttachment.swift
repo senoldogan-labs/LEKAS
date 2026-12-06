@@ -51,7 +51,7 @@ struct UnreadablePhotoError: Error, CustomStringConvertible {
     var description: String { "\(name) could not be read as an image" }
 }
 
-/// A photo as it is sent: at most 2048 px on its long edge, as a JPEG, whatever it was taken
+/// A photo (Photos or the camera) as it is sent: at most 2048 px on its long edge, as a JPEG, whatever it was taken
 /// as (HEIC included). `stem` is the name without an extension.
 func photoAttachment(stem: String, data: Data) throws -> ComposerAttachment {
     let jpeg = NSMutableData()
