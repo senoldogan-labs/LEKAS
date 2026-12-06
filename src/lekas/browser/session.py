@@ -149,8 +149,7 @@ class BrowserSession:
         check_wait(condition)
         tab_id, page = self.page(condition.tab)
         before = await self._last_outline(tab_id)
-        lead = await wait_until(page, condition)
-        return await self._report(tab_id, [lead], before)
+        return await self._report(tab_id, await wait_until(page, condition), before)
 
     async def _last_outline(self, tab_id: str) -> list[str]:
         return self._outlines.get(tab_id) or (await self.view(tab_id)).outline.split("\n")

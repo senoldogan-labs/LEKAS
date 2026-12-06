@@ -1,0 +1,15 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Checkout</title></head>
+<body>
+<h1>Checkout</h1>
+<label for="card">Card number</label>
+<input id="card" aria-describedby="card-help">
+<p id="card-help" hidden>Number is too short</p>
+<div id="slot"></div>
+<button onclick="setTimeout(() => {
+  document.getElementById('card').setAttribute('aria-invalid', 'true');
+  document.getElementById('card-help').hidden = false;
+  document.getElementById('slot').innerHTML = '<div role=alert>Card declined</div>';
+}, 50)">Pay</button>
+<p id="paid" hidden>Paid</p>
+</body></html>

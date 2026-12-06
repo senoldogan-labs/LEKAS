@@ -41,7 +41,8 @@ EVAL_HELP = (
 TABS_HELP = "List this run's tabs (popups it opened included), switch to one, or close one."
 WAIT_HELP = (
     "Wait for what the page does, then get what changed: the URL changes, an element (by ref) is gone, an element "
-    "with an exact text appears, or the page goes quiet. Do not guess a thank-you text: wait for the form to be gone."
+    "with an exact text appears, or the page goes quiet. Do not guess a thank-you text: wait for the form to be gone. "
+    "A wait that is not met says what the page shows instead (an invalid field, an alert, a dialog)."
 )
 
 
