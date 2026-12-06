@@ -1,0 +1,106 @@
+"""What a run tells the owner while it works: typed events and the one-line Turkish status."""
+
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class StatusEvent(BaseModel):
+    """The live one-line status beside LEKAS's face ("Web'de arıyor")."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["status"]
+    text: str
+
+
+class DeltaEvent(BaseModel):
+    """A piece of the answer as it is written."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["delta"]
+    text: str
+
+
+class ToolEvent(BaseModel):
+    """A tool the engine called, with a short view of its input."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["tool"]
+    tool_id: str
+    tool: str
+    summary: str
+
+
+class ToolDoneEvent(BaseModel):
+    """A tool call that came back."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["tool_done"]
+    tool_id: str
+    ok: bool
+
+
+class LimitEvent(BaseModel):
+    """The plan's usage limit was hit; work can resume at `resets_at` (Unix seconds)."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["limit"]
+    resets_at: int | None
+
+
+class FinishedEvent(BaseModel):
+    """The run ended: its answer, whether it succeeded, and what it cost."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["finished"]
+    ok: bool
+    answer: str
+    turns: int
+    duration_ms: int
+    cost_usd: float | None
+    session_id: str
+
+
+RunEvent = Annotated[
+    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | FinishedEvent,
+    Field(discriminator="kind"),
+]
+
+_STATUS_BY_TOOL: dict[str, str] = {
+    "Bash": "Komut çalıştırıyor",
+    "Read": "Dosya okuyor",
+    "Edit": "Dosya düzenliyor",
+    "Write": "Dosya yazıyor",
+    "Grep": "Dosyalarda arıyor",
+    "Glob": "Dosyalarda arıyor",
+    "WebSearch": "Web'de arıyor",
+    "WebFetch": "Sayfa okuyor",
+    "Task": "Yardımcı ajan çalıştırıyor",
+}
+
+_STATUS_BY_PREFIX: tuple[tuple[str, str], ...] = (
+    ("mcp__lekas__browser_", "Tarayıcıda çalışıyor"),
+    ("mcp__lekas__desktop_", "Mac'te çalışıyor"),
+    ("mcp__lekas__mail_", "Postaya bakıyor"),
+    ("mcp__lekas__memory_", "Hafızaya bakıyor"),
+    ("mcp__", "Araç kullanıyor"),
+)
+
+THINKING_STATUS = "Düşünüyor"
+WRITING_STATUS = "Yazıyor"
+
+
+def status_for_tool(tool: str) -> str:
+    """The owner-facing status line for a tool call."""
+    if tool in _STATUS_BY_TOOL:
+        return _STATUS_BY_TOOL[tool]
+    for prefix, status in _STATUS_BY_PREFIX:
+        if tool.startswith(prefix):
+            return status
+    return "Çalışıyor"
+
+
+def summarize_input(text: str, limit: int) -> str:
+    """A tool input cut to `limit` characters on one line, for the run record and the status card."""
+    flat = " ".join(text.split())
+    return flat if len(flat) <= limit else flat[: limit - 1] + "…"
