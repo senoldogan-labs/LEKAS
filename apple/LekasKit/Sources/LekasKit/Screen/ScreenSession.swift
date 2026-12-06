@@ -3,7 +3,8 @@
 public struct ScreenSession: Sendable {
     public private(set) var presentation = ScreenPresentation.mini
     public private(set) var control = ScreenControl.agent
-    /// The newest picture.
+    public private(set) var connection = ScreenConnection.live
+    /// The newest picture; it stays when the stream breaks or the run ends.
     public private(set) var frame: ScreenFrame?
     /// The daemon says there is nothing to show right now.
     public private(set) var isIdle = false
@@ -11,11 +12,17 @@ public struct ScreenSession: Sendable {
 
     public init() {}
 
-    /// Touches may be sent: the owner holds the browser and there is a picture to aim at.
-    public var acceptsInput: Bool { control == .owner && frame != nil && !isIdle }
+    /// The last picture is not current: draw it dimmed.
+    public var isDimmed: Bool {
+        if case .lost = connection { true } else { false }
+    }
+
+    /// Touches may be sent: the owner holds the browser and the picture is current.
+    public var acceptsInput: Bool { control == .owner && connection == .live && frame != nil && !isIdle }
 
     /// The button to offer now, if any.
     public var action: ScreenAction? {
+        guard connection == .live else { return nil }
         switch control {
         case .agent, .handedBack: return frame == nil ? nil : .takeover
         case .owner: return .handback
@@ -25,6 +32,8 @@ public struct ScreenSession: Sendable {
 
     /// The Turkish line under the picture, most important first.
     public var statusLine: String? {
+        if case .lost(let lost) = connection { return lost.text }
+        if connection == .ended { return "Çalışma bitti" }
         if let notice { return notice.text }
         switch control {
         case .owner: return "Sen kullanıyorsun"
@@ -37,10 +46,13 @@ public struct ScreenSession: Sendable {
 
     public mutating func handle(_ input: ScreenSessionInput) -> [ScreenSessionEffect] {
         switch input {
-        case .frame(let picture): show(picture)
-        case .idle: isIdle = true
-        case .held: becomeHeld()
-        case .released: becomeReleased()
+        case .frame(let picture): if heard() { show(picture) }
+        case .idle: if heard() { isIdle = true }
+        case .held: if heard() { becomeHeld() }
+        case .released: if heard() { becomeReleased() }
+        case .streamEnded: end()
+        case .connectionLost: if connection == .live { connection = .lost(.offline) }
+        case .connectionNotice(let line): if connection != .ended { connection = .lost(line) }
         case .expand: presentation = .expanded
         case .collapse: presentation = .mini
         case .dismissNotice: notice = nil
@@ -54,9 +66,26 @@ public struct ScreenSession: Sendable {
         return []
     }
 
+    /// Data from the stream proves it is live, unless the run already ended and the data is late.
+    private mutating func heard() -> Bool {
+        guard connection != .ended else { return false }
+        connection = .live
+        return true
+    }
+
     private mutating func show(_ picture: ScreenFrame) {
         frame = picture
         isIdle = false
+    }
+
+    /// The run is over, so is any hold on its browser; an answer still on its way is ignored.
+    private mutating func end() {
+        connection = .ended
+        switch control {
+        case .takingOver: control = .agent
+        case .owner, .handingBack: control = .handedBack
+        case .agent, .handedBack: break
+        }
     }
 
     /// The stream may settle a takeover before its answer arrives; the picture expands either way.

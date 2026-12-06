@@ -14,6 +14,15 @@ public enum ScreenControl: Equatable, Sendable {
     case handedBack
 }
 
+/// Whether the picture is current.
+public enum ScreenConnection: Equatable, Sendable {
+    case live
+    /// The stream broke: the last picture stays, dimmed, under the notice's line.
+    case lost(ConnectionNotice)
+    /// The run ended; the last picture is final.
+    case ended
+}
+
 /// A message about a request, shown until the owner dismisses it or does something else.
 public enum ScreenNotice: Equatable, Sendable {
     /// 409: the run ended or someone else handed the browser back.
@@ -57,6 +66,11 @@ public enum ScreenSessionInput: Equatable, Sendable {
     case idle
     case held
     case released
+    case streamEnded
+    // From the connection (`ReconnectPolicy`): a break at once, then the policy's state line when it shows one. Only
+    // data from the stream makes the picture current again, so `show(nil)` is not an input.
+    case connectionLost
+    case connectionNotice(ConnectionNotice)
     // From the owner.
     case expand, collapse, tapTakeover, tapHandback, dismissNotice
     // From the daemon's answers; a nil status means it never answered.
@@ -70,4 +84,15 @@ public enum ScreenSessionInput: Equatable, Sendable {
 public enum ScreenSessionEffect: Equatable, Sendable {
     case requestTakeover
     case requestHandback
+}
+
+/// What a `ReconnectPolicy` action means for the screen of a run: whenever the policy gives up the stream or waits
+/// to reconnect, the picture is no longer current; its state line is shown as it decides it.
+public func screenInputs(for action: ReconnectAction) -> [ScreenSessionInput] {
+    switch action {
+    case .connectNow: []
+    case .connectAfter, .waitForPath, .disconnect, .stopAndAskToPair: [.connectionLost]
+    case .show(let notice?): [.connectionNotice(notice)]
+    case .show(nil): []
+    }
 }
