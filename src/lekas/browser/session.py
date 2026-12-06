@@ -5,13 +5,14 @@ A run closes only the tabs it opened; the owner's other tabs in the same profile
 
 import contextlib
 import itertools
+from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.browser.act import StepLimits, run_step
+from lekas.browser.act import StepLimits, run_step, watch
 from lekas.browser.waiting import wait_until
 from lekas.core.act import Step, StepOutcome, change_report, check_steps, outcome_lines
 from lekas.core.browser import PageView, page_view_text
@@ -54,6 +55,7 @@ class BrowserSession:
         self._tabs: dict[str, Page] = {}
         self._ids = (f"t{n}" for n in itertools.count(1))
         self._last: str | None = None
+        self._on_current: Callable[[Page | None], None] | None = None
         self._outlines: dict[str, list[str]] = {}  # the outline each tab showed last, to report what an act changed
         context.on("page", self._adopt_popup)
 
@@ -61,7 +63,23 @@ class BrowserSession:
         """A tab opened by one of this run's tabs (a popup, a target=_blank link) belongs to the run too."""
         opener = await page.opener()
         if opener is not None and opener in self._tabs.values():
+            await watch(page)
             self._tabs[next(self._ids)] = page
+
+    def follow_current(self, listener: Callable[[Page | None], None]) -> None:
+        """Tell ``listener`` the current tab now and whenever it changes (None: the run has no tab)."""
+        self._on_current = listener
+        listener(self._current_page())
+
+    def _current_page(self) -> Page | None:
+        page = self._tabs.get(self._last) if self._last is not None else None
+        return None if page is None or page.is_closed() else page
+
+    def _set_last(self, tab_id: str | None) -> None:
+        changed = tab_id != self._last
+        self._last = tab_id
+        if changed and self._on_current is not None:
+            self._on_current(self._current_page())
 
     @property
     def read_chars(self) -> int:
@@ -75,7 +93,7 @@ class BrowserSession:
         if tab_id is None or page is None or page.is_closed():
             message = f"no open tab {tab_id!r} in this run; open tabs: {sorted(self._open_ids())}"
             raise UnknownTabError(message)
-        self._last = tab_id
+        self._set_last(tab_id)
         return tab_id, page
 
     def _open_ids(self) -> list[str]:
@@ -88,8 +106,9 @@ class BrowserSession:
             raise BadUrlError(message)
         if tab is None:
             tab_id, page = next(self._ids), await self._context.new_page()
+            await watch(page)
             self._tabs[tab_id] = page
-            self._last = tab_id
+            self._set_last(tab_id)
         else:
             tab_id, page = self.page(tab)
         await page.goto(url, wait_until="domcontentloaded")
@@ -159,7 +178,7 @@ class BrowserSession:
         tab_id, page = self.page(tab)
         await page.close()
         del self._tabs[tab_id]
-        self._last = next(iter(self._open_ids()), None)
+        self._set_last(next(iter(self._open_ids()), None))
 
     async def close(self) -> None:
         """Close every tab this run opened, and only those."""
@@ -167,4 +186,4 @@ class BrowserSession:
             if not page.is_closed():
                 await page.close()
         self._tabs.clear()
-        self._last = None
+        self._set_last(None)

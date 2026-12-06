@@ -22,12 +22,8 @@ One code path: `NavigationSplitView` with `preferredCompactColumn = .detail`.
 | Hover | none | message actions, row and chip overlays 4 %, chip tooltips; pointer stays the system arrow |
 | Haptics | `.impact(weight: .light)` on send, `.success` when a watched run ends, `.warning` on an approval | none |
 
-**Status mirror** (the run's status text in the subtitle row / toolbar subtitle):
-- Shown only while a run is active and its in-turn status line is off screen (`onScrollVisibilityChange`, threshold
-  0.5, debounced 300 ms). Hidden while the line is visible. No shimmer, no face.
-- The text changes only when the status changes (a few times per run), never per frame.
-- iPhone: the subtitle row's 16 pt height is reserved for the whole run and the mirror toggles by opacity (0.20 s),
-  so the navigation bar never re-lays out while scrolling. With no run, the row is removed (0.20 s).
+No status mirror in the toolbar or subtitle: the run's status lives in its status line and, when that is scrolled
+away, in the jump capsule above the composer.
 
 ## Sidebar and list rows
 
@@ -69,6 +65,11 @@ thumbnails, radius 10 / 8, 8 apart.
 **LEKAS turn.** No bubble, no avatar, no label, full column width, leading-aligned, `ink.primary`. Order: chips →
 text → (chips → text)… → status line while running, finished line after.
 
+Streaming text flows at a steady pace: each answer keeps a reveal buffer and releases characters at the measured
+arrival rate, never more than 250 ms behind what arrived, and drains the rest within 150 ms after the run ends. No
+fade per word; the screen updates at most every 50 ms. While the owner is at the bottom the transcript follows
+without animation; once they scroll up it stays put.
+
 - Headings: answer heading 1 / 2; 16 above, 8 below. Lists: `•` or numbers in `ink.secondary`, indent 20 / 16,
   4 between items.
 - Links: `ink.primary` with a 1 px underline at 35 % `ink.primary`; underline 100 % on hover or press. Tap opens
@@ -92,19 +93,19 @@ content, leading-aligned with the text. Content layer, never glass.
 | Detail after ` · ` | `ink.secondary`, truncated tail | same |
 | Elapsed time | caption, trailing, appears after 5 s | 11, trailing |
 
-Shimmer: a band 30 % of the text width in `ink.primary` sweeps left to right over the `ink.secondary` text, 1.6 s per
-pass, as a `LinearGradient` mask inside the 30 Hz timeline (pause rules in tokens.md, Motion).
+Shimmer: a band 30 % of the text width in `ink.primary` sweeps left to right over the `ink.secondary` text in 1.35 s,
+then rests 1.45 s, as a `LinearGradient` mask. Its timeline ticks at 30 Hz during the sweep only and stops while the
+line is off screen, with Reduce Motion, and in low-frequency mode.
 
 | State | Text | Shimmer | Face pose |
 |---|---|---|---|
-| Before the first status (≤ 400 ms after send) | three-dot loader alone | — | — |
-| Thinking | `Düşünüyor` | on | Düşünüyor |
-| Browser | `Tarayıcıda çalışıyor` | on | Tarayıcı |
-| Computer use | `Mac'te çalışıyor` | on | Mac |
-| Writing code | `Kod yazıyor` | on | Kod |
-| Memory | `Hatırlıyor` | on | Hatırlıyor |
-| Reconnecting | `Bağlanıyor` | off | Bağlanıyor |
-| Waiting for the owner | `Seni bekliyor` in `signal.waiting` | off | Bekliyor (waiting dot) |
+| From send until the first status | `Düşünüyor` | on | working |
+| A status from the daemon | its text, then ` · ` and its target when it names one (`Sayfayı okuyor · finnair.com`) | on | working |
+| Writing the answer | none: the line hides while text streams | — | — |
+| Usage limit | `Kullanım sınırı doldu · 14:05'te sürer` | off | waiting |
+| Browser handed to the owner | `Tarayıcı sende` | off | waiting |
+
+The face has three poses only: idle, working, waiting.
 
 Text changes < 600 ms apart are coalesced. Accessibility: the line is one element, label = status + detail + elapsed;
 the face is `accessibilityHidden(true)`.

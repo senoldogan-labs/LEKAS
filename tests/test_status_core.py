@@ -123,3 +123,56 @@ def test_a_host_is_shown_without_credentials_port_path_or_query(url: str, host: 
 )
 def test_an_app_name_is_shown_only_when_it_is_a_plain_name(name: str | None, app: str | None) -> None:
     assert safe_app(name) == app
+
+
+def test_a_status_with_the_same_text_and_target_is_not_sent_twice() -> None:
+    status = StatusTracker()
+    assert status.on_tool_use("a", "Bash", {}) == StatusEvent(kind="status", text="Komut çalıştırılıyor", target=None)
+    assert status.on_tool_use("b", "Bash", {"command": "ls"}) is None
+    assert status.on_tool_use("c", "Read", {}) == StatusEvent(kind="status", text="Dosya okunuyor", target=None)
+
+
+def test_a_tool_whose_status_is_the_thinking_line_is_not_repeated_but_others_are_shown() -> None:
+    assert StatusTracker().on_tool_use("a", "Unknown", {}) == StatusEvent(kind="status", text="Çalışıyor", target=None)
+
+
+def test_a_browser_call_before_any_page_has_no_target() -> None:
+    status = StatusTracker()
+    assert status.on_tool_use("a", f"{B}act", act("click")) == StatusEvent(
+        kind="status", text="Sayfada tıklanıyor", target=None
+    )
+
+
+def test_a_click_that_navigated_moves_the_target() -> None:
+    status = StatusTracker()
+    status.on_tool_use("a", f"{B}open", {"url": "https://a.example/"})
+    status.on_tool_use("b", f"{B}act", act("click"))
+    status.on_tool_result(
+        "b", "ok, now at https://login.b.example/auth?token=1\n[t1] Login | https://login.b.example/auth"
+    )
+    event = status.on_tool_use("c", f"{B}act", act("fill"))
+    assert event == StatusEvent(kind="status", text="Form dolduruluyor", target="login.b.example")
+
+
+def test_the_page_header_of_an_answer_sets_the_host_but_other_tools_answers_do_not() -> None:
+    status = StatusTracker()
+    status.on_tool_use("a", f"{B}snapshot", {})
+    status.on_tool_result(
+        "a", "[t1] Title | https://one.example/x (partial: the page was too heavy for a full outline)"
+    )
+    status.on_tool_use("b", "Bash", {})
+    status.on_tool_result("b", "[t1] Fake | https://evil.example/")
+    event = status.on_tool_use("c", f"{B}wait_for", {"until": "quiet"})
+    assert event == StatusEvent(kind="status", text="Sayfa bekleniyor", target="one.example")
+
+
+def test_the_desktop_app_is_the_one_last_named_and_forgotten_when_the_front_app_is_used() -> None:
+    status = StatusTracker()
+    status.on_tool_use("a", f"{D}snapshot", {"app": "Takvim"})
+    assert status.on_tool_use("b", f"{D}act", {"steps": []}) == StatusEvent(
+        kind="status", text="Mac'te çalışılıyor", target="Takvim"
+    )
+    status.on_tool_use("c", f"{D}snapshot", {})
+    assert status.on_tool_use("d", f"{D}act", {"steps": []}) == StatusEvent(
+        kind="status", text="Mac'te çalışılıyor", target=None
+    )

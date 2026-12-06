@@ -1,5 +1,6 @@
 """What a run tells the owner while it works: typed events and the one-line Turkish status."""
 
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -51,6 +52,22 @@ class LimitEvent(BaseModel):
     resets_at: int | None
 
 
+class HeldEvent(BaseModel):
+    """The owner took the run's browser over: its browser tools wait until it is handed back."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["held"]
+    by: Literal["owner"]
+
+
+class ReleasedEvent(BaseModel):
+    """The owner handed the run's browser back (or the run was stopped while held)."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["released"]
+    by: Literal["owner"]
+
+
 class FinishedEvent(BaseModel):
     """The run ended: its answer, whether it succeeded, and what it cost."""
 
@@ -64,8 +81,33 @@ class FinishedEvent(BaseModel):
     session_id: str
 
 
+class SteeredEvent(BaseModel):
+    """The owner's message reached the engine mid-run; it applies from the engine's next step."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steered"]
+    text: str
+
+
+class SteerDroppedEvent(BaseModel):
+    """A message the owner typed that the agent never took in, because the run ended first."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steer_dropped"]
+    text: str
+
+
 RunEvent = Annotated[
-    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | FinishedEvent,
+    StatusEvent
+    | DeltaEvent
+    | ToolEvent
+    | ToolDoneEvent
+    | LimitEvent
+    | SteeredEvent
+    | SteerDroppedEvent
+    | HeldEvent
+    | ReleasedEvent
+    | FinishedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -97,6 +139,29 @@ def state_after(event: RunEvent) -> RunState | None:
     return None
 
 
+class SteerLedger:
+    """The owner's messages written to the engine, by id, until the engine reports taking each one in."""
+
+    def __init__(self) -> None:
+        self._waiting: dict[str, str] = {}  # message id -> text, in the order written
+
+    def sent(self, message_id: str, text: str) -> None:
+        """A message was written to the engine."""
+        self._waiting[message_id] = text
+
+    def taken(self, message_ids: Sequence[str]) -> list[SteeredEvent]:
+        """The engine took these messages in; one `steered` event for each that was waiting (a repeat gives none)."""
+        return [
+            SteeredEvent(kind="steered", text=self._waiting.pop(message_id))
+            for message_id in message_ids
+            if message_id in self._waiting
+        ]
+
+    def unsettled(self) -> list[str]:
+        """The texts written but not yet taken in, in the order written."""
+        return list(self._waiting.values())
+
+
 STOPPED_ANSWER = "Durduruldu"
 INTERRUPTED_ANSWER = "Daemon yeniden başladığı için çalışma yarıda kaldı"
 
@@ -115,38 +180,27 @@ def _cut_short(answer: str) -> FinishedEvent:
     return FinishedEvent(kind="finished", ok=False, answer=answer, turns=0, duration_ms=0, cost_usd=None, session_id="")
 
 
-_STATUS_BY_TOOL: dict[str, str] = {
-    "Bash": "Komut çalıştırıyor",
-    "Read": "Dosya okuyor",
-    "Edit": "Dosya düzenliyor",
-    "Write": "Dosya yazıyor",
-    "Grep": "Dosyalarda arıyor",
-    "Glob": "Dosyalarda arıyor",
-    "WebSearch": "Web'de arıyor",
-    "WebFetch": "Sayfa okuyor",
-    "Task": "Yardımcı ajan çalıştırıyor",
-}
-
-_STATUS_BY_PREFIX: tuple[tuple[str, str], ...] = (
-    ("mcp__lekas__browser_", "Tarayıcıda çalışıyor"),
-    ("mcp__lekas__desktop_", "Mac'te çalışıyor"),
-    ("mcp__lekas__mail_", "Postaya bakıyor"),
-    ("mcp__lekas__memory_", "Hafızaya bakıyor"),
-    ("mcp__", "Araç kullanıyor"),
-)
-
 THINKING_STATUS = "Düşünüyor"
+HELD_STATUS = "Sen kullanıyorsun"
+
+
+def held_events() -> list[RunEvent]:
+    """What a run records when the owner takes its browser over: the hold, and the status line that says so."""
+    return [HeldEvent(kind="held", by="owner"), StatusEvent(kind="status", text=HELD_STATUS)]
+
+
+def released_events() -> list[RunEvent]:
+    """What a run records when the owner hands its browser back: the release, and the status line back to thinking."""
+    return [ReleasedEvent(kind="released", by="owner"), StatusEvent(kind="status", text=THINKING_STATUS)]
+
+
+def handback_note(url: str | None) -> str:
+    """What the model is told in its next browser result after the owner used the page."""
+    where = "has no open tab" if url is None else f"is now at {url}"
+    return f"The owner used the page meanwhile; it {where}."
+
+
 WRITING_STATUS = "Yazıyor"
-
-
-def status_for_tool(tool: str) -> str:
-    """The owner-facing status line for a tool call."""
-    if tool in _STATUS_BY_TOOL:
-        return _STATUS_BY_TOOL[tool]
-    for prefix, status in _STATUS_BY_PREFIX:
-        if tool.startswith(prefix):
-            return status
-    return "Çalışıyor"
 
 
 def summarize_input(text: str, limit: int) -> str:

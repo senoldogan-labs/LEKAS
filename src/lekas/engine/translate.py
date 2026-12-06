@@ -13,21 +13,27 @@ from claude_agent_sdk import (
     ToolUseBlock,
     UserMessage,
 )
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from lekas.core.runs import (
     DeltaEvent,
     FinishedEvent,
     LimitEvent,
     RunEvent,
-    StatusEvent,
     ToolDoneEvent,
     ToolEvent,
-    status_for_tool,
     summarize_input,
 )
+from lekas.core.status import StatusTracker
 
 SUMMARY_LIMIT = 160
+
+
+class _TextPart(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    type: str
+    text: str = ""
 
 
 class _TextDelta(BaseModel):
@@ -50,24 +56,31 @@ def _from_stream(message: StreamEvent) -> list[RunEvent]:
     return [DeltaEvent(kind="delta", text=frame.delta.text)]
 
 
-def _from_assistant(message: AssistantMessage) -> list[RunEvent]:
+def _from_assistant(message: AssistantMessage, status: StatusTracker) -> list[RunEvent]:
     events: list[RunEvent] = []
     for block in message.content:
         if isinstance(block, ToolUseBlock):
             summary = summarize_input(json.dumps(block.input, ensure_ascii=False), SUMMARY_LIMIT)
-            events.append(StatusEvent(kind="status", text=status_for_tool(block.name)))
+            line = status.on_tool_use(block.id, block.name, block.input)
+            events.extend([line] if line is not None else [])
             events.append(ToolEvent(kind="tool", tool_id=block.id, tool=block.name, summary=summary))
     return events
 
 
-def _from_user(message: UserMessage) -> list[RunEvent]:
+def _result_text(block: ToolResultBlock) -> str:
+    if isinstance(block.content, str):
+        return block.content
+    parts = [_TextPart.model_validate(part) for part in block.content or []]
+    return "\n".join(part.text for part in parts if part.type == "text")
+
+
+def _from_user(message: UserMessage, status: StatusTracker) -> list[RunEvent]:
     if isinstance(message.content, str):
         return []
-    return [
-        ToolDoneEvent(kind="tool_done", tool_id=block.tool_use_id, ok=not block.is_error)
-        for block in message.content
-        if isinstance(block, ToolResultBlock)
-    ]
+    results = [block for block in message.content if isinstance(block, ToolResultBlock)]
+    for block in results:
+        status.on_tool_result(block.tool_use_id, _result_text(block))
+    return [ToolDoneEvent(kind="tool_done", tool_id=b.tool_use_id, ok=not b.is_error) for b in results]
 
 
 def _from_result(message: ResultMessage) -> list[RunEvent]:
@@ -83,14 +96,14 @@ def _from_result(message: ResultMessage) -> list[RunEvent]:
     return [finished]
 
 
-def run_events_of(message: Message) -> list[RunEvent]:
-    """The run events one SDK message stands for (often none)."""
+def run_events_of(message: Message, status: StatusTracker) -> list[RunEvent]:
+    """The run events one SDK message stands for (often none); ``status`` is the run's own status line."""
     if isinstance(message, StreamEvent):
         return _from_stream(message)
     if isinstance(message, AssistantMessage):
-        return _from_assistant(message)
+        return _from_assistant(message, status)
     if isinstance(message, UserMessage):
-        return _from_user(message)
+        return _from_user(message, status)
     if isinstance(message, ResultMessage):
         return _from_result(message)
     if isinstance(message, RateLimitEvent) and message.rate_limit_info.status == "rejected":

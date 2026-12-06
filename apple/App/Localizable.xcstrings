@@ -1,0 +1,99 @@
+{
+  "sourceLanguage" : "tr",
+  "strings" : {
+    "%lld adım" : {
+
+    },
+    "Ayarlar" : {
+
+    },
+    "Ayarlar'dan Mac adresini gir" : {
+
+    },
+    "Başarısız" : {
+
+    },
+    "Bitti" : {
+
+    },
+    "Daha fazla" : {
+
+    },
+    "Daralt" : {
+
+    },
+    "Durdur" : {
+
+    },
+    "Durduruldu" : {
+
+    },
+    "Düşünüyor" : {
+
+    },
+    "Gönder" : {
+
+    },
+    "Kopyala" : {
+
+    },
+    "Kopyalandı" : {
+
+    },
+    "Kullanım sınırı doldu" : {
+
+    },
+    "Kullanım sınırı doldu · %@'de sürer" : {
+
+    },
+    "LEKAS isteği yanıtlamadı" : {
+
+    },
+    "LEKAS'a yaz" : {
+
+    },
+    "LEKAS'ın çalıştığı Mac. Mac'in kendisinde: %@" : {
+
+    },
+    "Mac adresi" : {
+
+    },
+    "Mac adresi geçersiz" : {
+
+    },
+    "Mac'e ulaşılamıyor" : {
+
+    },
+    "Mac'in Tailscale adresi" : {
+
+    },
+    "Ne yapalım?" : {
+
+    },
+    "Sohbet" : {
+
+    },
+    "Tamamlandı" : {
+
+    },
+    "Tarayıcı sende" : {
+
+    },
+    "Tümünü göster" : {
+
+    },
+    "Yarıda kaldı" : {
+
+    },
+    "Yazıyor" : {
+
+    },
+    "Çalışmalar" : {
+
+    },
+    "Çalışıyor" : {
+
+    }
+  },
+  "version" : "1.0"
+}
