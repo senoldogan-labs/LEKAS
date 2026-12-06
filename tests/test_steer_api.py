@@ -57,7 +57,7 @@ async def post(client: httpx.AsyncClient, run_id: str, text: str) -> httpx.Respo
 @pytest.mark.anyio
 async def test_messages_queue_in_order_and_each_is_steered_when_the_agent_takes_it(tmp_path: Path) -> None:
     inboxes, gate = Inboxes(), asyncio.Event()
-    app = create_app(tmp_path, taking(inboxes, 2, gate), inboxes)
+    app = create_app(tmp_path, taking(inboxes, 2, gate), inboxes=inboxes)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client,
@@ -76,7 +76,7 @@ async def test_messages_queue_in_order_and_each_is_steered_when_the_agent_takes_
 @pytest.mark.anyio
 async def test_bad_requests_are_refused_without_queueing(tmp_path: Path) -> None:
     inboxes, gate = Inboxes(), asyncio.Event()
-    app = create_app(tmp_path, taking(inboxes, 0, gate), inboxes)
+    app = create_app(tmp_path, taking(inboxes, 0, gate), inboxes=inboxes)
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as client,
@@ -100,8 +100,8 @@ async def test_messages_the_agent_never_took_in_are_recorded_before_the_end(tmp_
         started.set()
         await asyncio.Event().wait()
 
-    app = create_app(tmp_path, taking(inboxes, 1, gate), inboxes)
-    other = create_app(tmp_path / "stopped", endless, inboxes)
+    app = create_app(tmp_path, taking(inboxes, 1, gate), inboxes=inboxes)
+    other = create_app(tmp_path / "stopped", endless, inboxes=inboxes)
     (tmp_path / "stopped").mkdir()
     async with (
         app.router.lifespan_context(app),

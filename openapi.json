@@ -593,6 +593,39 @@
         "summary": "Steer Run"
       }
     },
+    "/runs/{run_id}/screen": {
+      "get": {
+        "description": "Server-Sent Events of the run's browser tab. `event: frame`, `data: {url, title, width, height, jpeg}`: a JPEG picture (base64) of the tab, where width and height are the page's viewport in CSS pixels when it was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). A reader that falls behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is cast only while somebody watches. A `: ping` comment arrives after every 15 s without an event. The stream ends when the run ends.",
+        "operationId": "watchScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Watch Screen"
+      }
+    },
     "/runs/{run_id}/stop": {
       "post": {
         "operationId": "stopRun",

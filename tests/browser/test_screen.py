@@ -1,4 +1,4 @@
-"""A run's live screen against real pages in headless Chromium: frames, page changes, slow readers, casting."""
+"""A run's live screen against real pages in headless Chromium: frames, changes, tab switches, slow readers."""
 
 import asyncio
 import base64
@@ -123,3 +123,24 @@ async def test_chrome_paints_the_screencast_only_while_somebody_watches(
     last = screen.watch()
     assert await next_item(last) == ScreenIdle()
     await last.aclose()
+
+
+async def test_the_screen_follows_the_tab_the_run_switches_to(
+    session: BrowserSession, screen: Screen, pages: Path
+) -> None:
+    session.follow_current(screen.set_page)
+    first, second = colour_page(pages, "red", "Bir"), colour_page(pages, "blue", "Iki")
+    reader = screen.watch()
+    assert await next_item(reader) == ScreenIdle()
+    await session.open(first, None)
+    await session.open(second, None)
+    assert (await frame_where(reader, "Iki")).url == second
+    session.page("t1")  # the model switches back to its first tab
+    assert (await frame_where(reader, "Bir")).url == first
+    await session.close_tab("t1")  # the tab the screen shows closes: the run is left on its other tab
+    assert (await frame_where(reader, "Iki")).url == second
+    await session.close_tab("t2")
+    async with asyncio.timeout(WAIT_SECONDS):
+        while await anext(reader) != ScreenIdle():
+            pass
+    await reader.aclose()

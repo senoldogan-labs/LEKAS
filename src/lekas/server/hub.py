@@ -79,6 +79,12 @@ class RunHub:
             message = f"run {run_id} is ending and takes no more messages"
             raise NotRunning(message) from error
 
+    async def wait_ended(self, run_id: str) -> None:
+        """Return once the run is no longer running (at once when it is not running now)."""
+        task = self._tasks.get(run_id)
+        if task is not None:
+            await asyncio.wait([task])
+
     async def _drive(self, run_id: str, prompt: str) -> None:
         try:
             await self._pump(run_id, prompt)
