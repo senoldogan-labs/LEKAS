@@ -65,6 +65,11 @@ thumbnails, radius 10 / 8, 8 apart.
 **LEKAS turn.** No bubble, no avatar, no label, full column width, leading-aligned, `ink.primary`. Order: chips →
 text → (chips → text)… → status line while running, finished line after.
 
+The transcript is a `ScrollView` over a plain `VStack` of equatable turns, not a `LazyVStack`: on macOS 26 a
+`LazyVStack` scrolled away from a turn that is still growing spins in layout at 100 % CPU and never recovers
+(reproduced 6 times, main thread looping in `LazyLayoutViewCache` / `LazySubviewPlacements`; gone with `VStack`). The
+chat holds the last 20 runs. The Release bench measures both.
+
 Streaming text flows at a steady pace: each answer keeps a reveal buffer and releases characters at the measured
 arrival rate, never more than 250 ms behind what arrived, and drains the rest within 150 ms after the run ends. No
 fade per word; the screen updates at most every 50 ms. While the owner is at the bottom the transcript follows
