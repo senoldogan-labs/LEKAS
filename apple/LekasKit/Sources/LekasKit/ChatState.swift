@@ -5,8 +5,8 @@ public enum ChatStatus: Equatable, Sendable {
     case thinking
     /// Answer text is streaming in.
     case writing
-    /// A tool is running; the daemon's status line ("Web'de arıyor").
-    case working(String)
+    /// A tool is running: the daemon's status line ("Sayfa açılıyor") and its target ("duunitori.fi"), if any.
+    case working(String, target: String?)
     /// The plan's usage limit was hit; the run resumes at `resetsAt` (Unix seconds) when known.
     case waitingForLimit(resetsAt: Int?)
     /// The owner is driving the agent's browser ("Sen kullanıyorsun"); the agent waits.
@@ -136,7 +136,7 @@ func settled(_ message: ChatMessage, finished: RunFinished) -> ChatMessage {
 /// The status line after one event of the active run; nil once the run ended.
 func status(after event: RunEvent, current: ChatStatus?) -> ChatStatus? {
     switch event {
-    case .status(let text): .working(text)
+    case .status(let text, let target): .working(text, target: target)
     case .delta: .writing
     case .tool: current
     case .toolDone: .thinking
