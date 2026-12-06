@@ -177,7 +177,7 @@ AX sizes: one chip per line, full width, label wraps to 2 lines.
 | Typing | — | send |
 | Sending (button press) | field clears, keeps focus | send glyph scales to 0.9 for 0.12 s |
 | Running, empty | `LEKAS'a yaz` | stop |
-| Running, typed | — | stop and send side by side, 8 apart; send starts another run (the daemon cannot steer a run yet) |
+| Running, typed | — | stop and send side by side, 8 apart; send starts another run (steering through `POST /runs/{id}/messages` comes next) |
 | Offline (`Bağlantı yok`, `Mac'e ulaşılamıyor`) | `LEKAS'a yaz` | send stays enabled: the message goes to the outbox as `Gönderilecek` |
 | Device unpaired (401) | `Bağlantı kaldırıldı` | send disabled; field read-only |
 
