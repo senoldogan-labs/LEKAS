@@ -1,0 +1,34 @@
+# The LEKAS app for macOS and iOS. Generate the Xcode project with `xcodegen generate --spec apple/project.yml`;
+# the generated LEKAS.xcodeproj is not committed.
+name: LEKAS
+options:
+  bundleIdPrefix: com.senoldogan.lekas
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "18.0"
+  developmentLanguage: tr
+packages:
+  LekasKit:
+    path: LekasKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+targets:
+  LEKAS:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+    dependencies:
+      - package: LekasKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.senoldogan.lekas
+        PRODUCT_NAME: LEKAS
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: LEKAS
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+        SWIFT_EMIT_LOC_STRINGS: "YES"

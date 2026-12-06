@@ -1,0 +1,15 @@
+{
+  "sourceLanguage": "tr",
+  "strings": {
+    "Daemon adresi geçersiz: %@": {},
+    "Düşünüyor": {},
+    "Gönder": {},
+    "Hazır": {},
+    "Kullanım sınırı doldu": {},
+    "Kullanım sınırı doldu, %@ devam eder": {},
+    "LEKAS'a yaz": {},
+    "Olmadı: %@": {},
+    "Yazıyor": {}
+  },
+  "version": "1.0"
+}
