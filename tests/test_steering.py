@@ -18,7 +18,7 @@ from claude_agent_sdk import (
 )
 from pydantic import BaseModel
 
-from lekas.core.runs import FinishedEvent, RunEvent, SteeredEvent, ToolDoneEvent, ToolEvent
+from lekas.core.runs import FinishedEvent, RunEvent, StatusEvent, SteeredEvent, ToolDoneEvent, ToolEvent
 from lekas.engine.claude import engine_options, run_prompt
 from lekas.engine.inbox import Inbox, InboxClosed
 
@@ -111,7 +111,7 @@ async def test_messages_typed_mid_run_reach_the_agent_in_order_without_restartin
     sdk, inbox, events = await run_steered(script, "bir", "iki")
 
     assert [e.text for e in events if isinstance(e, SteeredEvent)] == ["bir", "iki"]
-    assert [type(e) for e in events[-4:]] == [SteeredEvent, SteeredEvent, ToolDoneEvent, FinishedEvent]
+    assert [type(e) for e in events[-5:]] == [SteeredEvent, SteeredEvent, ToolDoneEvent, StatusEvent, FinishedEvent]
     assert [w.message["content"] for w in sdk.written] == ["başla", "bir", "iki"]  # one run took all three
     assert inbox.leftover() == []
 
@@ -128,7 +128,7 @@ async def test_a_message_that_comes_too_late_for_the_turn_gets_a_turn_of_its_own
 
     _, _, events = await run_steered(script, "geç kaldı")
 
-    assert [type(e) for e in events[-3:]] == [ToolDoneEvent, SteeredEvent, FinishedEvent]
+    assert [type(e) for e in events[-4:]] == [ToolDoneEvent, StatusEvent, SteeredEvent, FinishedEvent]
 
 
 @pytest.mark.anyio
