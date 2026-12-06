@@ -15,6 +15,7 @@ from lekas.browser.chrome import launch_chrome
 from lekas.browser.hold import HoldGate
 from lekas.browser.screen import Screen
 from lekas.browser.session import BrowserSession, Limits
+from lekas.core.runs import handback_note
 
 RUN_LIMITS = Limits(
     outline_chars=6000,
@@ -80,6 +81,25 @@ class RunBrowser:
             session.follow_current(self.screen.set_page)
             self._session = session
         return self._session
+
+    def current_url(self) -> str | None:
+        """The URL of the run's current tab, or None when it has none."""
+        page = None if self._session is None else self._session.current_page()
+        return None if page is None else page.url
+
+    def hold(self) -> bool:
+        """The owner takes the browser over: the run's tools wait before their next action. False if already held."""
+        held = self.gate.hold()
+        if held:
+            self.screen.set_held(held=True)
+        return held
+
+    def release(self) -> bool:
+        """The owner hands the browser back, with the note for the model. False if it was not held."""
+        released = self.gate.release(handback_note(self.current_url()))
+        if released:
+            self.screen.set_held(held=False)
+        return released
 
     async def close(self) -> None:
         """Close the tabs this run opened and end its screen; Chrome stays up for the next run."""

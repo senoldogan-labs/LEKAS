@@ -14,6 +14,20 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandedBack": {
+        "description": "The run's browser is the run's again.",
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "held"
+        ],
+        "title": "HandedBack",
+        "type": "object"
+      },
       "Health": {
         "description": "The daemon's answer to a liveness check.",
         "properties": {
@@ -186,6 +200,32 @@
           "text"
         ],
         "title": "SteerRun",
+        "type": "object"
+      },
+      "TakenOver": {
+        "description": "The run's browser is the owner's; `url` is the page the run was on (None: it has no tab).",
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "held",
+          "url"
+        ],
+        "title": "TakenOver",
         "type": "object"
       },
       "ValidationError": {
@@ -531,6 +571,46 @@
         "summary": "Follow Run"
       }
     },
+    "/runs/{run_id}/handback": {
+      "post": {
+        "description": "The run's browser is the run's again. The next browser tool result the model gets starts with a note that the owner used the page and where it is now. Idempotent.",
+        "operationId": "handBackRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandedBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hand Back"
+      }
+    },
     "/runs/{run_id}/messages": {
       "post": {
         "operationId": "steerRun",
@@ -602,7 +682,7 @@
     },
     "/runs/{run_id}/screen": {
       "get": {
-        "description": "Server-Sent Events of the run's browser tab. `event: frame`, `data: {url, title, width, height, jpeg}`: a JPEG picture (base64) of the tab, where width and height are the page's viewport in CSS pixels when it was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). A reader that falls behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is cast only while somebody watches. A `: ping` comment arrives after every 15 s without an event. The stream ends when the run ends.",
+        "description": "Server-Sent Events of the run's browser tab. `event: frame`, `data: {url, title, width, height, jpeg}`: a JPEG picture (base64) of the tab, where width and height are the page's viewport in CSS pixels when it was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). `event: held` and `event: released`, `data: {\"by\": \"owner\"}`: the owner took the browser over or handed it back. A reader that falls behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is cast only while somebody watches. A `: ping` comment arrives after every 15 s without an event. The stream ends when the run ends.",
         "operationId": "watchScreen",
         "parameters": [
           {
@@ -670,6 +750,46 @@
           }
         },
         "summary": "Stop Run"
+      }
+    },
+    "/runs/{run_id}/takeover": {
+      "post": {
+        "description": "The run's browser tools wait before their next action until handback; an action already running finishes first, then this answers. Idempotent. 409 when the run is not running.",
+        "operationId": "takeOverRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenOver"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Over"
       }
     }
   }

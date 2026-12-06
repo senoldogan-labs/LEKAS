@@ -69,9 +69,10 @@ class BrowserSession:
     def follow_current(self, listener: Callable[[Page | None], None]) -> None:
         """Tell ``listener`` the current tab now and whenever it changes (None: the run has no tab)."""
         self._on_current = listener
-        listener(self._current_page())
+        listener(self.current_page())
 
-    def _current_page(self) -> Page | None:
+    def current_page(self) -> Page | None:
+        """The tab the run used last, or None when it has none open."""
         page = self._tabs.get(self._last) if self._last is not None else None
         return None if page is None or page.is_closed() else page
 
@@ -79,7 +80,7 @@ class BrowserSession:
         changed = tab_id != self._last
         self._last = tab_id
         if changed and self._on_current is not None:
-            self._on_current(self._current_page())
+            self._on_current(self.current_page())
 
     @property
     def read_chars(self) -> int:

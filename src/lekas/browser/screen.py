@@ -6,6 +6,7 @@ never queues pictures, and it is sent at most ``1 / MIN_FRAME_GAP_SECONDS`` fram
 
 import asyncio
 import time
+from collections import deque
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 
@@ -17,8 +18,10 @@ from lekas.core.screen import (
     FRAME_QUALITY,
     CdpFrame,
     ScreenFrame,
+    ScreenHeld,
     ScreenIdle,
     ScreenItem,
+    ScreenReleased,
     frame_of,
     seconds_until_next_frame,
 )
@@ -60,9 +63,10 @@ class ScreenError(RuntimeError):
 
 
 class _Reader:
-    """What one watcher has not read yet: the newest item only."""
+    """What one watcher has not read yet: every change of the hold, and the newest picture only."""
 
     def __init__(self) -> None:
+        self._signals: deque[ScreenItem] = deque()
         self._newest: ScreenItem | None = None
         self._wake = asyncio.Event()
         self._closed = False
@@ -71,17 +75,23 @@ class _Reader:
         self._newest = item
         self._wake.set()
 
+    def signal(self, item: ScreenItem) -> None:
+        self._signals.append(item)
+        self._wake.set()
+
     def close(self) -> None:
         self._closed = True
         self._wake.set()
 
     async def next(self) -> ScreenItem | None:
-        """The newest unread item, or None once the screen is closed and everything was read."""
-        while self._newest is None:
+        """The oldest unread signal, else the newest unread picture; None once the screen is closed and all read."""
+        while not self._signals and self._newest is None:
             if self._closed:
                 return None
             self._wake.clear()
             await self._wake.wait()
+        if self._signals:
+            return self._signals.popleft()
         item, self._newest = self._newest, None
         return item
 
@@ -110,6 +120,7 @@ class Screen:
         self._changed = asyncio.Event()
         self._supervisor: asyncio.Task[None] | None = None
         self._failure: ScreenError | None = None
+        self._held = False
         self._closed = False
 
     @property
@@ -127,6 +138,13 @@ class Screen:
         else:
             page.once("close", lambda _: self._page_closed(page))
         self._changed.set()
+
+    def set_held(self, *, held: bool) -> None:
+        """The owner took the run's browser over, or handed it back: every reader is told."""
+        self._held = held
+        signal = ScreenHeld(by="owner") if held else ScreenReleased(by="owner")
+        for reader in self._readers:
+            reader.signal(signal)
 
     def _page_closed(self, page: Page) -> None:
         if self._page is page:
@@ -153,6 +171,8 @@ class Screen:
 
     def _join(self) -> _Reader:
         reader = _Reader()
+        if self._held:
+            reader.signal(ScreenHeld(by="owner"))
         if self._closed:
             reader.close()
         elif self._latest is not None:

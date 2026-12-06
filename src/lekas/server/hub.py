@@ -3,7 +3,7 @@
 import asyncio
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import structlog
 
@@ -21,6 +21,7 @@ from lekas.server.fanout import Subscription
 from lekas.store.runs import RunStore
 
 Runner = Callable[[str, str], AsyncIterator[RunEvent]]  # (run_id, prompt) -> the run's events
+type StopHook = Callable[[str], Awaitable[None]]  # runs before a run is stopped, with its id
 
 FOLLOWER_QUEUE_LIMIT = 1000  # live events one follower may hold unread before it is closed
 REPLAY_PAGE_ROWS = 500  # stored events read at once while a follower catches up: a long run never loads whole
@@ -48,6 +49,7 @@ class RunHub:
         self._inboxes = inboxes if inboxes is not None else Inboxes()
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._stopping: set[str] = set()
+        self._stop_hooks: list[StopHook] = []
         self._seqs: dict[str, int] = {}  # the place the next event of each running run takes
         self._locks: dict[str, asyncio.Lock] = {}  # one event at a time per run: its place and its record stay in order
         self._finished: set[str] = set()
@@ -69,9 +71,15 @@ class RunHub:
             message = f"run {run_id} is not running"
             raise NotRunning(message)
         if run_id not in self._stopping:
+            for hook in self._stop_hooks:
+                await hook(run_id)
             self._stopping.add(run_id)
             task.cancel()
         await asyncio.wait([task])
+
+    def add_stop_hook(self, hook: StopHook) -> None:
+        """Run `hook` with the run's id before any run is stopped (the owner's hold on a browser is released)."""
+        self._stop_hooks.append(hook)
 
     async def record(self, run_id: str, event: RunEvent) -> None:
         """Record an event of a running run in its place among the engine's own; NotRunning once it ended."""
