@@ -62,6 +62,11 @@ thumbnails, radius 10 / 8, 8 apart.
 | Gönderilemedi (non-retryable 4xx) | `exclamationmark.triangle.fill` `signal.error` + `Gönderilemedi` caption; tap: menu `Tekrar gönder`, `Sil`, `Ayrıntılar` |
 | Editing (Mac, ↑ in an empty composer) | Bubble gets a `hairline.strong` border |
 
+Past 12 lines a user message folds, with `Devamını göster` (caption Medium, `ink.primary`) under the text and
+`Daralt` once open (decision 8). Long-press (right-click on the Mac) on a user message: `Kopyala`, `Düzenle` (the
+text goes into the composer, focused), `Yeniden dene` (the same prompt as a new run). On an answer: `Kopyala` (the
+answer as Markdown) and, once the run ended, `Yeniden dene`.
+
 **LEKAS turn.** No bubble, no avatar, no label, full column width, leading-aligned, `ink.primary`. Order: chips →
 text → (chips → text)… → status line while running, finished line after.
 
@@ -167,7 +172,7 @@ AX sizes: one chip per line, full width, label wraps to 2 lines.
 | Height | 50 single line; grows to 6 lines, then scrolls inside | 44; grows to 10 lines |
 | Leading | attach `plus` 20 pt `ink.primary`, circle hit 44, no fill | `plus` 15 pt, hit 28 |
 | Field | `TextField(axis: .vertical)`, answer body type, text inset 12 | same |
-| Trailing slot | circle 36, 7 from the trailing edge | circle 28, 8 from the trailing edge |
+| Trailing slot | circle 36, 7 from the trailing edge; while a run works it keeps room for two circles, so the field never narrows as text appears | circle 28, 8 from the trailing edge; same |
 | Chat bottom inset | composer height + 29 | composer height + 24 |
 | Focus | caret only | border becomes `hairline.strong` |
 

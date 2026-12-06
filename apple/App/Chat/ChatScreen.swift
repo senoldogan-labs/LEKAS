@@ -25,6 +25,7 @@ struct ChatScreen: View {
         Group {
             if model.hasLoaded, !model.turns.isEmpty {
                 Transcript(turns: model.turns, focus: focus, position: $position, isFarFromBottom: $isFarFromBottom)
+                    .environment(model)
                 #if os(iOS)
                     .scrollDismissesKeyboard(.interactively)
                     .onTapGesture { isComposing = false }
@@ -35,6 +36,11 @@ struct ChatScreen: View {
         }
         .background(Tokens.bgCanvas)
         .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar }
+        .onChange(of: model.editing) { _, text in
+            guard let text else { return }
+            (draft, isComposing) = (text, true)
+            model.takeEditing()
+        }
         .alert(
             dictationAlertTitle, isPresented: .constant(dictation.problem != nil),
             actions: { Button("Tamam") { dictation.dismissProblem() } },

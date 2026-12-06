@@ -9,6 +9,8 @@ struct Turn: Identifiable, Equatable, Sendable {
     let prompt: String
     let startedAt: Date
     var answer: [AnswerBlock]
+    /// The answer as Markdown, for Kopyala.
+    var answerText: String
     /// `answer[..<settledBlocks]` can never change again.
     var settledBlocks: Int
     var tools: [ToolChip]

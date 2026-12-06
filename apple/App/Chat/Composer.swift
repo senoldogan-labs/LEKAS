@@ -37,6 +37,16 @@ struct Composer: View {
         HStack(alignment: .bottom, spacing: 8) {
             if canAttach { AttachMenu(add: attach) }
             field
+            trailing
+                // While a run works the slot keeps room for stop and send, so the field's width never changes as
+                // text appears: the Mac field editor keeps its old wrap width when the field narrows while editing.
+                .frame(minWidth: isRunning ? 2 * CircleButton.size + 8 : nil, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private var trailing: some View {
+        HStack(spacing: 8) {
             if isRecording {
                 Button("Dikteyi bitir", systemImage: "waveform", action: dictate)
                     .symbolEffect(.variableColor.iterative, options: .repeat(.continuous))
