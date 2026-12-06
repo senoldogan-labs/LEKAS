@@ -19,10 +19,16 @@ struct LekasApp: App {
     }
 }
 
-/// Where the daemon answers. On the Mac the app talks to the loopback port directly (docs/connectivity.md).
+/// Where the daemon answers. On the Mac the app talks to the loopback port directly (docs/connectivity.md); the
+/// iPhone has no default and asks for the Mac's Tailscale address.
 enum DaemonAddress {
     static let key = "daemonAddress"
-    static let standard = "http://127.0.0.1:8780"
+    static let loopback = "http://127.0.0.1:8790"
+    #if os(macOS)
+        static let standard = loopback
+    #else
+        static let standard = ""
+    #endif
 }
 
 /// Debug builds take `-appearance light|dark` so screenshots of both appearances need no change to system settings.
