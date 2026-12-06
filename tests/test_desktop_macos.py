@@ -11,6 +11,7 @@ import pytest
 
 from lekas.core.desktop import Window
 from lekas.desktop import capture, tools
+from lekas.desktop.session import DesktopSession
 
 pytestmark = pytest.mark.macos
 
@@ -47,3 +48,14 @@ def test_screenshot_returns_a_small_jpeg_of_the_window(calculator: Window) -> No
     data = base64.b64decode(image.data)
     assert data.startswith(b"\xff\xd8")
     assert len(data) < 60_000
+
+
+def test_snapshot_reads_calculator_buttons_with_refs(calculator: Window) -> None:
+    session = DesktopSession()
+    result = tools.snapshot(session, tools.SnapshotInput(app="com.apple.calculator", max_lines=300))
+    text = result.content[0]
+    assert isinstance(text, tools.TextContent)
+    assert calculator.app in text.text
+    assert '] button "7"' in text.text
+    assert session.last is not None
+    assert session.last.window.pid == calculator.pid
