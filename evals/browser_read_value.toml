@@ -1,0 +1,27 @@
+# Open a local page and read two values off it. {fixtures} becomes the file:// URL of tests/fixtures/browser.
+name = "browser-read-value"
+prompt = "Open {fixtures}/form.html in the browser. Tell me the page's heading and which colour is selected in the form."
+tags = ["browser"]
+
+[[checks]]
+kind = "answer_contains"
+text = "Sign up"
+
+[[checks]]
+kind = "answer_contains"
+text = "Blue"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__browser_"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 6
+
+[[checks]]
+kind = "max_seconds"
+limit = 90

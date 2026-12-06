@@ -12,6 +12,9 @@ class StatusEvent(BaseModel):
     model_config = ConfigDict(frozen=True)
     kind: Literal["status"]
     text: str
+    target: str | None = Field(
+        default=None, description="The host or app the status acts on, e.g. duunitori.fi or Takvim; never a full URL"
+    )
 
 
 class DeltaEvent(BaseModel):
@@ -144,38 +147,8 @@ def _cut_short(answer: str) -> FinishedEvent:
     return FinishedEvent(kind="finished", ok=False, answer=answer, turns=0, duration_ms=0, cost_usd=None, session_id="")
 
 
-_STATUS_BY_TOOL: dict[str, str] = {
-    "Bash": "Komut çalıştırıyor",
-    "Read": "Dosya okuyor",
-    "Edit": "Dosya düzenliyor",
-    "Write": "Dosya yazıyor",
-    "Grep": "Dosyalarda arıyor",
-    "Glob": "Dosyalarda arıyor",
-    "WebSearch": "Web'de arıyor",
-    "WebFetch": "Sayfa okuyor",
-    "Task": "Yardımcı ajan çalıştırıyor",
-}
-
-_STATUS_BY_PREFIX: tuple[tuple[str, str], ...] = (
-    ("mcp__lekas__browser_", "Tarayıcıda çalışıyor"),
-    ("mcp__lekas__desktop_", "Mac'te çalışıyor"),
-    ("mcp__lekas__mail_", "Postaya bakıyor"),
-    ("mcp__lekas__memory_", "Hafızaya bakıyor"),
-    ("mcp__", "Araç kullanıyor"),
-)
-
 THINKING_STATUS = "Düşünüyor"
 WRITING_STATUS = "Yazıyor"
-
-
-def status_for_tool(tool: str) -> str:
-    """The owner-facing status line for a tool call."""
-    if tool in _STATUS_BY_TOOL:
-        return _STATUS_BY_TOOL[tool]
-    for prefix, status in _STATUS_BY_PREFIX:
-        if tool.startswith(prefix):
-            return status
-    return "Çalışıyor"
 
 
 def summarize_input(text: str, limit: int) -> str:

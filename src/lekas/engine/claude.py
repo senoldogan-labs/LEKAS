@@ -15,6 +15,8 @@ queued command, at its next step; it does not interrupt (only the `interrupt` co
 result's `user_message_uuids` says the same. A message that lands after the turn's last step gets a turn and result.
 """
 
+import asyncio
+import time
 import uuid
 from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator
 from pathlib import Path
@@ -22,7 +24,10 @@ from typing import Protocol
 
 from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, Message, ResultMessage, UserMessage, query
 
+from lekas.core.batching import TEXT_BATCH_BYTES, TEXT_WINDOW_SECONDS, TextBatcher
+from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
+from lekas.core.status import StatusTracker
 from lekas.engine.inbox import Inbox
 from lekas.engine.translate import run_events_of
 
@@ -38,6 +43,7 @@ def engine_options(
     """Options for one LEKAS run: built-in tools plus LEKAS's own MCP tools, all allowed (only payments ask)."""
     return ClaudeAgentOptions(
         model=model,
+        system_prompt=INSTRUCTIONS,
         cwd=workdir,
         setting_sources=[],
         include_partial_messages=True,
@@ -88,6 +94,84 @@ def _is_last_result(message: Message, inbox: Inbox) -> bool:
     return isinstance(message, ResultMessage) and (message.is_error or not inbox.awaiting_turn())
 
 
+async def _next(messages: AsyncIterator[Message]) -> Message | None:
+    return await anext(messages, None)
+
+
+async def _wait_for(pending: asyncio.Task[Message | None], batcher: TextBatcher) -> list[RunEvent]:
+    """Wait for the next message, but no longer than the waiting text may be held; the text that is due, if any."""
+    due = batcher.due_at()
+    await asyncio.wait({pending}, timeout=None if due is None else max(0.0, due - time.monotonic()))
+    return [] if pending.done() else batcher.flush(time.monotonic())
+
+
+def _text_before_failure(pending: asyncio.Task[Message | None], batcher: TextBatcher) -> list[RunEvent]:
+    """The waiting text when the SDK stream failed: what the model wrote before the failure is kept."""
+    return [] if pending.exception() is None else batcher.flush(time.monotonic())
+
+
+def _batched(message: Message, status: StatusTracker, batcher: TextBatcher) -> list[RunEvent]:
+    return [out for event in run_events_of(message, status) for out in batcher.push(event, time.monotonic())]
+
+
+def _step(message: Message, inbox: Inbox, status: StatusTracker, batcher: TextBatcher) -> tuple[list[RunEvent], bool]:
+    """The events one SDK message stands for, and whether it is the run's last.
+
+    A success result that leaves a steering message owed a turn of its own is not shown: the run goes on.
+    """
+    now = time.monotonic()
+    steered = [out for event in _taken_in(message, inbox) for out in batcher.push(event, now)]
+    last = _is_last_result(message, inbox)
+    if isinstance(message, ResultMessage) and not last:
+        return steered, False
+    if last:
+        inbox.close()  # before the next await: nothing more may be written to a run that is ending
+    return [*steered, *_batched(message, status, batcher)], last
+
+
+async def _close(messages: AsyncIterator[Message], pending: asyncio.Task[Message | None] | None, inbox: Inbox) -> None:
+    """End the run's input and the SDK: the CLI stays up with its input open until the SDK is closed."""
+    inbox.close()
+    if pending is not None and not pending.done():
+        pending.cancel()
+        await asyncio.wait({pending})  # the cancellation reaches the SDK's own cleanup
+    if isinstance(messages, AsyncGenerator):
+        await messages.aclose()
+
+
+async def run_events(messages: AsyncIterator[Message], inbox: Inbox) -> AsyncIterator[RunEvent]:
+    """The run's events for a stream of SDK messages: the status line, then batched text, tools and the result.
+
+    Text deltas are batched (`TextBatcher`): when text waits and no message arrives, the wait ends at the batch's
+    deadline, so a pause in the model never holds text back. Messages the owner put in `inbox` are recorded as
+    `steered` when the agent takes them in; a success result that leaves one owed a turn does not end the run.
+    """
+    batcher = TextBatcher(TEXT_WINDOW_SECONDS, TEXT_BATCH_BYTES)
+    status = StatusTracker()
+    pending: asyncio.Task[Message | None] | None = None
+    yield StatusEvent(kind="status", text=THINKING_STATUS)
+    try:
+        while True:
+            pending = asyncio.create_task(_next(messages))
+            while not pending.done():
+                for event in await _wait_for(pending, batcher):
+                    yield event
+            for event in _text_before_failure(pending, batcher):
+                yield event
+            message = pending.result()
+            if message is None:
+                break
+            events, last = _step(message, inbox, status, batcher)
+            for event in events:
+                yield event
+            if last:
+                break
+        for event in batcher.flush(time.monotonic()):
+            yield event
+    finally:
+        await _close(messages, pending, inbox)
+
+
 async def run_prompt(
     prompt: str, options: ClaudeAgentOptions, inbox: Inbox, sdk_query: SdkQuery = query
 ) -> AsyncIterator[RunEvent]:
@@ -96,22 +180,5 @@ async def run_prompt(
     Messages the owner puts in `inbox` meanwhile reach the agent at its next step; each is recorded as `steered` when
     the agent takes it in. The inbox closes when the run ends; what the agent never took in stays in `leftover()`.
     """
-    yield StatusEvent(kind="status", text=THINKING_STATUS)
-    messages = sdk_query(prompt=_input(prompt, inbox), options=options)
-    try:
-        async for message in messages:
-            for event in _taken_in(message, inbox):
-                yield event
-            last = _is_last_result(message, inbox)
-            if isinstance(message, ResultMessage) and not last:
-                continue  # a message that came too late for this turn is owed one of its own
-            if last:
-                inbox.close()  # before the next await: nothing more may be written to a run that is ending
-            for event in run_events_of(message):
-                yield event
-            if last:
-                return
-    finally:
-        inbox.close()
-        if isinstance(messages, AsyncGenerator):
-            await messages.aclose()  # the CLI stays up with its input open until the SDK is closed
+    async for event in run_events(sdk_query(prompt=_input(prompt, inbox), options=options), inbox):
+        yield event

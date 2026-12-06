@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.browser.act import StepLimits, run_step
+from lekas.browser.act import StepLimits, run_step, watch
 from lekas.browser.waiting import wait_until
 from lekas.core.act import Step, StepOutcome, change_report, check_steps, outcome_lines
 from lekas.core.browser import PageView, page_view_text
@@ -61,6 +61,7 @@ class BrowserSession:
         """A tab opened by one of this run's tabs (a popup, a target=_blank link) belongs to the run too."""
         opener = await page.opener()
         if opener is not None and opener in self._tabs.values():
+            await watch(page)
             self._tabs[next(self._ids)] = page
 
     @property
@@ -88,6 +89,7 @@ class BrowserSession:
             raise BadUrlError(message)
         if tab is None:
             tab_id, page = next(self._ids), await self._context.new_page()
+            await watch(page)
             self._tabs[tab_id] = page
             self._last = tab_id
         else:

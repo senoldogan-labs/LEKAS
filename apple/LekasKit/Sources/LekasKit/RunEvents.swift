@@ -29,6 +29,10 @@ public enum RunEvent: Equatable, Sendable, Decodable {
     case toolDone(toolId: String, ok: Bool)
     /// The plan's usage limit was hit; work resumes at `resetsAt` (Unix seconds) when known.
     case limit(resetsAt: Int?)
+    /// The owner took the agent's browser over by touch; the agent waits.
+    case held
+    /// The owner gave the browser back and the agent carries on.
+    case released
     /// The run ended.
     case finished(RunFinished)
 
@@ -52,6 +56,8 @@ public enum RunEvent: Equatable, Sendable, Decodable {
         case "tool_done":
             self = .toolDone(toolId: try fields.decode(String.self, forKey: .toolId), ok: try fields.decode(Bool.self, forKey: .ok))
         case "limit": self = .limit(resetsAt: try fields.decodeIfPresent(Int.self, forKey: .resetsAt))
+        case "held": self = .held
+        case "released": self = .released
         case "finished": self = .finished(try RunFinished(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(
