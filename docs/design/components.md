@@ -197,7 +197,7 @@ Keys: iPhone Return = newline (a hardware keyboard behaves like the Mac). Mac Re
 stops, Esc stops only when the field is empty, ↑ in an empty field edits the last message, ⌘L focuses the composer.
 Drafts survive app restarts.
 
-**Attachments.** `plus` opens a menu: `Fotoğraflar` (photos and videos), `Dosyalar`. It shows only
+**Attachments.** `plus` opens a menu: `Fotoğraflar` (photos and videos), `Kamera` (iPhone), `Dosyalar`. It shows only
 when `GET /health` says `attachments: true`. Added files sit above the field inside the composer: image thumbnails
 64 / 56, radius `thumbnail`, other files as a `bg.code` tile with `film` or `doc` and the name; each has a remove
 button (`xmark.circle.fill`). A file uploads (`POST /attachments`) the moment it is picked: its tile dims under a small
