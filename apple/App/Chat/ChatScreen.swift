@@ -139,7 +139,7 @@ struct ChatScreen: View {
         draft = ""
         sends += 1
         position.scrollTo(edge: .bottom)
-        Task { await model.send(prompt) }
+        Task { await model.send(prompt, attachmentIds: []) }
     }
 
     #if os(iOS)
