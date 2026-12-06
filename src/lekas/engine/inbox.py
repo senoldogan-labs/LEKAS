@@ -76,3 +76,7 @@ class Inboxes:
     def inbox(self, run_id: str) -> Inbox:
         """The run's inbox, made if it has none yet."""
         return self._by_run.setdefault(run_id, Inbox())
+
+    def discard(self, run_id: str) -> None:
+        """Forget a run's inbox once the run has ended and its leftovers are recorded."""
+        self._by_run.pop(run_id, None)

@@ -29,26 +29,28 @@ def lekas_home() -> Path:
     return home
 
 
-def engine_runner(home: Path) -> Runner:
+def engine_runner(home: Path, inboxes: Inboxes) -> Runner:
     """The runner that sends each prompt to the engine with LEKAS's tools, working in the home's `work` folder."""
     database = home / "lekas.sqlite3"
 
     def memory() -> MemoryStore:
         return MemoryStore(database)
 
-    return tool_runner(SharedChrome(home / "browser" / "profile"), memory, home / "work", ENGINE_MODEL, Inboxes())
+    return tool_runner(SharedChrome(home / "browser" / "profile"), memory, home / "work", ENGINE_MODEL, inboxes)
 
 
 def openapi_json() -> str:
     """The API contract as stable, sorted JSON text (committed as openapi.json)."""
-    app = create_app(Path("contract-only"), engine_runner(Path("contract-only")))
+    inboxes = Inboxes()
+    app = create_app(Path("contract-only"), engine_runner(Path("contract-only"), inboxes), inboxes)
     return json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
 
 
 def serve(host: str, port: int) -> None:
     """Run the daemon's HTTP server until it is stopped."""
     home = lekas_home()
-    uvicorn.run(create_app(home, engine_runner(home)), host=host, port=port)
+    inboxes = Inboxes()
+    uvicorn.run(create_app(home, engine_runner(home, inboxes), inboxes), host=host, port=port)
 
 
 class Arguments(EvalArguments):

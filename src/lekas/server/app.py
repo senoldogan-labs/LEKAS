@@ -8,20 +8,21 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from lekas.core.models import Health, health_of
+from lekas.engine.inbox import Inboxes
 from lekas.server.hub import RunHub, Runner
 from lekas.server.memory_routes import memory_router
-from lekas.server.routes import Live, runs_router
+from lekas.server.routes import Live, runs_router, steer_router
 from lekas.store.runs import RunStore
 
 
-def create_app(home: Path, runner: Runner) -> FastAPI:
+def create_app(home: Path, runner: Runner, inboxes: Inboxes | None = None) -> FastAPI:
     """Build the daemon's API over the store in `home`. Its OpenAPI schema is the contract with the Apple apps."""
     live = Live(hub=None, store=None)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         async with RunStore(home / "lekas.sqlite3") as store:
-            live.store, live.hub = store, RunHub(store, runner)
+            live.store, live.hub = store, RunHub(store, runner, inboxes=inboxes)
             yield
 
     app = FastAPI(title="LEKAS", version=version("lekas"), lifespan=lifespan)
@@ -31,5 +32,6 @@ def create_app(home: Path, runner: Runner) -> FastAPI:
         return health_of(version("lekas"))
 
     app.include_router(runs_router(live))
+    app.include_router(steer_router(live))
     app.include_router(memory_router(home / "lekas.sqlite3"))
     return app

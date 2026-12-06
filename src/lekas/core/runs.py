@@ -73,8 +73,23 @@ class SteeredEvent(BaseModel):
     text: str
 
 
+class SteerDroppedEvent(BaseModel):
+    """A message the owner typed that the agent never took in, because the run ended first."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steer_dropped"]
+    text: str
+
+
 RunEvent = Annotated[
-    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | SteeredEvent | FinishedEvent,
+    StatusEvent
+    | DeltaEvent
+    | ToolEvent
+    | ToolDoneEvent
+    | LimitEvent
+    | SteeredEvent
+    | SteerDroppedEvent
+    | FinishedEvent,
     Field(discriminator="kind"),
 ]
 
