@@ -8,30 +8,63 @@ struct ChatProblem: Equatable {
     let detail: String
 }
 
-/// What the app shows from the daemon: the run list of the sidebar, and what went wrong reaching it.
+/// The chat on screen: the turns the feed commits, the run list of the sidebar, and the owner's commands.
 @MainActor
 @Observable
 final class ChatModel {
+    private(set) var turns: [Turn] = []
     private(set) var runs: [RunSummary] = []
     private(set) var problem: ChatProblem?
     @ObservationIgnored private var client: DaemonClient?
+    @ObservationIgnored private var feed: ChatFeed?
+    @ObservationIgnored private var follows: [String: Task<Void, Never>] = [:]
 
     /// How many runs the sidebar lists.
     static let historyLength = 20
 
-    /// Drops what is shown and reads it again from the daemon at `address`.
+    /// Drops what is shown and reads the chat again from the daemon at `address`.
     func connect(to address: String) async {
-        (runs, problem) = ([], nil)
+        follows.values.forEach { $0.cancel() }
+        (follows, turns, runs, problem) = ([:], [], [], nil)
         guard let base = URL(string: address), ["http", "https"].contains(base.scheme), base.host() != nil else {
             problem = ChatProblem(title: "Mac adresi geçersiz", detail: address)
             return
         }
         let client = DaemonClient(base: base)
-        self.client = client
+        let feed = ChatFeed { [weak self] turns in self?.turns = turns }
+        (self.client, self.feed) = (client, feed)
         do {
             runs = try await client.runs(limit: Self.historyLength)
         } catch {
             show(error)
+        }
+        await feed.startPublishing()
+    }
+
+    /// Starts a run for `prompt` and follows it.
+    func send(_ prompt: String) async {
+        guard let client, let feed else { return }
+        problem = nil
+        do {
+            let runId = try await client.startRun(prompt: prompt, idempotencyKey: UUID())
+            await feed.ask(prompt: prompt, runId: runId, startedAt: .now)
+            follow(runId, client: client, feed: feed)
+            runs = try await client.runs(limit: Self.historyLength)
+        } catch {
+            show(error)
+        }
+    }
+
+    private func follow(_ runId: String, client: DaemonClient, feed: ChatFeed) {
+        follows[runId] = Task { [weak self] in
+            do {
+                try await feed.follow(runId, client: client)
+                self?.runs = try await client.runs(limit: Self.historyLength)
+            } catch is CancellationError {
+                return
+            } catch {
+                self?.show(error)
+            }
         }
     }
 
