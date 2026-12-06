@@ -7,6 +7,7 @@ the one already under its topic.
 
 import re
 import unicodedata
+from datetime import UTC, datetime
 from typing import Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -104,3 +105,69 @@ def decide_save(existing: Memory | None, draft: MemoryDraft) -> SaveStatus:
     if existing.origin == "owner_said" and draft.origin == "inferred":
         return "kept"
     return "replaced"
+
+
+class SaveInput(BaseModel):
+    """What memory_save takes: one fact about the owner under a short topic."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    topic: str = Field(
+        max_length=MAX_TOPIC_CHARS, description="Short label, e.g. 'şehir' or 'kahve'; one memory per topic"
+    )
+    text: str = Field(max_length=MAX_TEXT_CHARS, description="The fact, one or two sentences, in the owner's language")
+    origin: Origin = Field(
+        description="owner_said only when the owner wrote it or asked you to remember it; else inferred"
+    )
+    confidence: float | None = Field(default=None, description="0 to 1, required for inferred, left out for owner_said")
+
+
+class SearchInput(BaseModel):
+    """What memory_search takes: free text in Turkish or English."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    query: str = Field(description="Words to look for; any of them matches, diacritics and word endings are ignored")
+    limit: int = Field(default=5, ge=1, le=20, description="Most memories to return")
+
+
+class ForgetInput(BaseModel):
+    """What memory_forget takes: the id memory_search printed in brackets."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    memory_id: str
+
+
+def draft_of(args: SaveInput, run_id: str, created_at: float) -> MemoryDraft:
+    """The memory a save call asks for, stamped with the run that makes it and the time."""
+    return MemoryDraft(
+        topic=args.topic,
+        text=args.text,
+        origin=args.origin,
+        confidence=args.confidence,
+        run_id=run_id,
+        created_at=created_at,
+    )
+
+
+def memory_line(memory: Memory) -> str:
+    """One memory as a line for the model: its id, topic, text and provenance."""
+    source = "owner_said" if memory.confidence is None else f"inferred {memory.confidence:.2f}"
+    day = datetime.fromtimestamp(memory.created_at, UTC).strftime("%Y-%m-%d")
+    return f"[{memory.memory_id}] {memory.topic}: {memory.text} ({source}, run {memory.run_id[:8]}, {day})"
+
+
+def save_answer(outcome: SaveOutcome) -> str:
+    """What memory_save tells the model: what happened, and the memory that stands under the topic."""
+    said = {
+        "saved": "Saved.",
+        "replaced": "Saved; it replaced the earlier memory under this topic.",
+        "kept": "Not saved: the owner said something else under this topic, and a guess never replaces it. Kept:",
+    }
+    return f"{said[outcome.status]}\n{memory_line(outcome.memory)}"
+
+
+def search_answer(found: list[Memory]) -> str:
+    """The memories a search found, best first, or a plain no."""
+    return "\n".join(memory_line(memory) for memory in found) if found else "No memory matches."
