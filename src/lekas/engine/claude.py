@@ -18,6 +18,7 @@ from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, Message, query
 from lekas.core.batching import TEXT_BATCH_BYTES, TEXT_WINDOW_SECONDS, TextBatcher
 from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
+from lekas.core.status import StatusTracker
 from lekas.engine.translate import run_events_of
 
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Task", "TodoWrite")
@@ -59,8 +60,8 @@ def _text_before_failure(pending: asyncio.Task[Message | None], batcher: TextBat
     return [] if pending.exception() is None else batcher.flush(time.monotonic())
 
 
-def _batched(message: Message, batcher: TextBatcher) -> list[RunEvent]:
-    return [out for event in run_events_of(message) for out in batcher.push(event, time.monotonic())]
+def _batched(message: Message, status: StatusTracker, batcher: TextBatcher) -> list[RunEvent]:
+    return [out for event in run_events_of(message, status) for out in batcher.push(event, time.monotonic())]
 
 
 async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent]:
@@ -70,6 +71,7 @@ async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent
     deadline, so a pause in the model never holds text back.
     """
     batcher = TextBatcher(TEXT_WINDOW_SECONDS, TEXT_BATCH_BYTES)
+    status = StatusTracker()
     pending: asyncio.Task[Message | None] | None = None
     yield StatusEvent(kind="status", text=THINKING_STATUS)
     try:
@@ -83,7 +85,7 @@ async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent
             message = pending.result()
             if message is None:
                 break
-            for event in _batched(message, batcher):
+            for event in _batched(message, status, batcher):
                 yield event
         for event in batcher.flush(time.monotonic()):
             yield event
