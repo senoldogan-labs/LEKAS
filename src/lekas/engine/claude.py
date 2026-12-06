@@ -26,6 +26,7 @@ from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
 from lekas.core.status import StatusTracker
 from lekas.engine.inbox import Inbox
+from lekas.engine.silence import SYSTEM_CLOCK, SilenceWatch
 from lekas.engine.translate import run_events_of
 
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Task", "TodoWrite")
@@ -173,6 +174,9 @@ async def run_prompt(
 
     Messages the owner puts in `inbox` meanwhile reach the agent at its next step; each is recorded as `steered` when
     the agent takes it in. The inbox closes when the run ends; what the agent never took in stays in `leftover()`.
+    A step that stays silent says so on the status line (`SilenceWatch`).
     """
-    async for event in run_events(sdk_query(prompt=_input(prompt, inbox), options=options), inbox):
+    watch = SilenceWatch(SYSTEM_CLOCK)
+    sdk_messages = watch.messages(sdk_query(prompt=_input(prompt, inbox), options=options))
+    async for event in watch.events(run_events(sdk_messages, inbox)):
         yield event
