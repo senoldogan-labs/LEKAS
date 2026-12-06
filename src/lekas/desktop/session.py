@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 
 from lekas.core.desktop import DesktopError, Window
-from lekas.core.outline import Outline, outline_of
+from lekas.core.ax_outline import Outline, outline_of
 from lekas.desktop import ax, capture
 from lekas.desktop.macos import CFObject
 

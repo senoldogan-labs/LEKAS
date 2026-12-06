@@ -1,6 +1,6 @@
 """The accessibility outline: silent containers skipped, refs on controls, a line budget."""
 
-from lekas.core.outline import AXNode, outline_of
+from lekas.core.ax_outline import AXNode, outline_of
 
 
 def node(role: str, label: str, children: tuple[AXNode, ...]) -> AXNode:

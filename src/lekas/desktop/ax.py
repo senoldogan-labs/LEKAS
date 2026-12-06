@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import cast
 
 from lekas.core.desktop import DesktopError
-from lekas.core.outline import ACTIONABLE_ROLES, AXNode
+from lekas.core.ax_outline import ACTIONABLE_ROLES, AXNode
 from lekas.desktop.macos import CFObject, application_services
 
 ATTRIBUTES = ("AXRole", "AXSubrole", "AXTitle", "AXDescription", "AXValue", "AXChildren")
