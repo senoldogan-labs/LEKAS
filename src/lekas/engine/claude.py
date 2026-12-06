@@ -45,6 +45,7 @@ def engine_options(
         cwd=workdir,
         setting_sources=[],
         include_partial_messages=True,
+        thinking={"type": "adaptive", "display": "summarized"},  # the owner opens a step and reads why
         mcp_servers=servers,
         allowed_tools=[*BUILT_IN_TOOLS, *extra_tools],
         permission_mode="bypassPermissions",
