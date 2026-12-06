@@ -467,7 +467,7 @@
     },
     "/runs/{run_id}/events": {
       "get": {
-        "description": "Server-Sent Events: each event's `id` is its seq. Resume after a break with `?after=<seq>` or the `Last-Event-ID` header; the header wins when both are given, because a client that reconnects automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives after every 15 s without an event. The stream can end before the run's `finished` event (the daemon stopped, or the reader fell behind): reconnect with the last seq.",
+        "description": "Server-Sent Events: each event's `id` is its seq. Resume after a break with `?after=<seq>` or the `Last-Event-ID` header; the header wins when both are given, because a client that reconnects automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives after every 15 s without an event. The stream can end before the run's `finished` event (the daemon stopped, or the reader fell behind): reconnect with the last seq. The `X-Lekas-High-Water` response header is the run's newest seq when the stream opened (-1 when it has no events): the client has caught up once it holds that seq, and had missed nothing when the header does not exceed its cursor.",
         "operationId": "followRun",
         "parameters": [
           {
@@ -508,7 +508,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Lekas-High-Water": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {

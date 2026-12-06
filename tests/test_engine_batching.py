@@ -44,7 +44,7 @@ async def test_a_burst_of_deltas_is_few_events_in_order_with_contiguous_seq(tmp_
         hub = RunHub(store, runner)
         run_id = await hub.start("x")
         seen: list[NumberedEvent] = [numbered async for numbered in hub.follow(run_id, -1)]
-        stored = await store.events(run_id, -1)
+        stored = await store.events(run_id, -1, 10_000)
     assert seen == stored
     assert [n.seq for n in stored] == list(range(len(stored)))
     assert len(stored) < 60

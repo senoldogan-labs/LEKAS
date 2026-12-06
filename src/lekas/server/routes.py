@@ -9,7 +9,7 @@ from pydantic import UUID4, BaseModel, Field
 
 from lekas.core.runs import RunSummary
 from lekas.server.hub import NotRunning, RunHub
-from lekas.server.sse import HEARTBEAT_SECONDS, SSE_HEADERS, sse_frame, with_heartbeat
+from lekas.server.sse import HEARTBEAT_SECONDS, HIGH_WATER_HEADER, SSE_HEADERS, sse_frame, with_heartbeat
 from lekas.store.runs import RunStore
 
 
@@ -99,17 +99,22 @@ def runs_router(live: Live) -> APIRouter:
             "`Last-Event-ID` header; the header wins when both are given, because a client that reconnects "
             "automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives "
             "after every 15 s without an event. The stream can end before the run's `finished` event (the daemon "
-            "stopped, or the reader fell behind): reconnect with the last seq."
+            "stopped, or the reader fell behind): reconnect with the last seq. The `X-Lekas-High-Water` response "
+            "header is the run's newest seq when the stream opened (-1 when it has no events): the client has caught "
+            "up once it holds that seq, and had missed nothing when the header does not exceed its cursor."
         ),
+        responses={200: {"headers": {HIGH_WATER_HEADER: {"schema": {"type": "integer"}}}}},
     )
     async def follow_run(  # pyright: ignore[reportUnusedFunction] -- registered
         run_id: str, after: int = -1, last_event_id: Annotated[str | None, Header()] = None
     ) -> StreamingResponse:
         await get_run(run_id)
+        high_water = await live.open_store().last_seq(run_id)
         cursor = after if last_event_id is None else _cursor_of(last_event_id)
         events = (sse_frame(numbered) async for numbered in live.running_hub().follow(run_id, cursor))
         frames = with_heartbeat(events, live.heartbeat_seconds)
-        return StreamingResponse(frames, media_type="text/event-stream", headers=SSE_HEADERS)
+        headers = {**SSE_HEADERS, HIGH_WATER_HEADER: str(high_water)}
+        return StreamingResponse(frames, media_type="text/event-stream", headers=headers)
 
     return router
 
