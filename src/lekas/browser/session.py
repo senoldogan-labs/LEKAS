@@ -12,9 +12,11 @@ from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from lekas.browser.act import StepLimits, run_step
+from lekas.browser.waiting import wait_until
 from lekas.core.act import Step, StepOutcome, change_report, check_steps, outcome_lines
 from lekas.core.browser import PageView, page_view_text
 from lekas.core.outline import Outline, fit_outline, outline_lines, parse_snapshot
+from lekas.core.reading import WaitInput, check_wait
 
 _SCHEMES = frozenset({"http", "https", "file", "about"})
 
@@ -121,6 +123,14 @@ class BrowserSession:
             if outcomes[-1].failed:
                 break
         return await self._report(tab_id, outcome_lines(outcomes), before)
+
+    async def wait_for(self, condition: WaitInput) -> str:
+        """Wait for a condition on the page; report whether it was met, how long it took, and what changed."""
+        check_wait(condition)
+        tab_id, page = self.page(condition.tab)
+        before = await self._last_outline(tab_id)
+        lead = await wait_until(page, condition)
+        return await self._report(tab_id, [lead], before)
 
     async def _last_outline(self, tab_id: str) -> list[str]:
         return self._outlines.get(tab_id) or (await self.view(tab_id)).outline.split("\n")
