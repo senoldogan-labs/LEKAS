@@ -46,6 +46,7 @@ private func center(of rect: ScreenRect) -> ScreenPoint {
         for gesture in [ScreenGesture.hover(at: point), .tap(at: point), .doubleTap(at: point), .longPress(at: point)] {
             #expect(encoder.events(for: gesture) == [], "\(gesture)")
         }
+        #expect(encoder.events(for: .drag(at: point, translation: ScreenVector(dx: 0, dy: -50))) == [])
     }
 }
 
@@ -80,6 +81,63 @@ private func center(of rect: ScreenRect) -> ScreenPoint {
         events.dropFirst() == [
             .down(x: 0.5, y: 0.5, button: .right, clicks: 1), .up(x: 0.5, y: 0.5, button: .right, clicks: 1),
         ])
+}
+
+// MARK: Scrolling
+
+@Test func draggingTheFingerUpScrollsThePageDown() throws {
+    let drag = ScreenGesture.drag(at: center(of: portrait), translation: ScreenVector(dx: 0, dy: -10))
+    let events = try encoder().events(for: drag)
+    guard case .wheel(let x, let y, let dx, let dy)? = events.first, events.count == 1 else {
+        Issue.record("expected one wheel, got \(events)")
+        return
+    }
+    #expect(near(x, 0.5) && near(y, 0.5) && near(dx, 0))
+    #expect(near(dy, 10 * 1280 / 390), "10 points are 32.8 CSS px when 1280 are drawn in 390")
+}
+
+@Test func theScaleIsCssPixelsPerPointOfThePictureOnEachAxis() throws {
+    let big = ScreenRect(x: 0, y: 0, width: 1280, height: 720)
+    let small = ScreenRect(x: 0, y: 0, width: 320, height: 180)
+    let drag = ScreenGesture.drag(at: ScreenPoint(x: 5, y: 5), translation: ScreenVector(dx: 8, dy: 4))
+    #expect(try encoder(big).events(for: drag) == [.wheel(x: 5.0 / 1280, y: 5.0 / 720, dx: -8, dy: -4)])
+    #expect(try encoder(small).events(for: drag) == [.wheel(x: 5.0 / 320, y: 5.0 / 180, dx: -32, dy: -16)])
+}
+
+@Test func aDragThatDidNotMoveSendsNothing() throws {
+    let still = ScreenGesture.drag(at: center(of: portrait), translation: ScreenVector(dx: 0, dy: 0))
+    #expect(try encoder().events(for: still) == [])
+}
+
+@Test func aFlickSlowsDownAndStops() throws {
+    let steps = try encoder().momentum(at: center(of: portrait), velocity: ScreenVector(dx: 0, dy: -2000))
+    let distances = steps.compactMap { event -> Double? in
+        if case .wheel(_, _, _, let dy) = event { dy } else { nil }
+    }
+    #expect(distances.count == steps.count && steps.count > 10 && steps.count <= 60)
+    #expect(near(distances[0], 2000 / 60 * 1280 / 390), "the first step is one frame at the release speed")
+    #expect(zip(distances, distances.dropFirst()).allSatisfy { $0 > $1 && $1 > 0 })
+}
+
+@Test func aFlickDownTheOtherWayAndSidewaysKeepsItsDirection() throws {
+    let steps = try encoder().momentum(at: center(of: portrait), velocity: ScreenVector(dx: 900, dy: 500))
+    guard case .wheel(_, _, let dx, let dy)? = steps.first else {
+        Issue.record("no steps")
+        return
+    }
+    #expect(dx < 0 && dy < 0)
+}
+
+@Test func noSpeedOrAFlickOffThePictureHasNoMomentum() throws {
+    let encoder = try encoder()
+    #expect(encoder.momentum(at: center(of: portrait), velocity: ScreenVector(dx: 0, dy: 0)) == [])
+    #expect(encoder.momentum(at: center(of: portrait), velocity: ScreenVector(dx: 0, dy: -5)) == [])
+    #expect(encoder.momentum(at: ScreenPoint(x: 5, y: 5), velocity: ScreenVector(dx: 0, dy: -2000)) == [])
+}
+
+@Test func aWildFlickNeverPassesTheDaemonsLimit() throws {
+    let steps = try encoder().momentum(at: center(of: portrait), velocity: ScreenVector(dx: 0, dy: -5_000_000))
+    #expect(steps.allSatisfy { if case .wheel(_, _, _, let dy) = $0 { abs(dy) <= 4000 } else { false } })
 }
 
 // MARK: Typing
