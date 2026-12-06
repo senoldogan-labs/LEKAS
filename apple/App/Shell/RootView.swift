@@ -1,3 +1,4 @@
+import LekasKit
 import SwiftUI
 
 /// What the sidebar can select.
@@ -8,23 +9,36 @@ enum SidebarItem: Hashable {
 /// The shell: one `NavigationSplitView` for both platforms (components.md, Navigation). The iPhone opens on the
 /// chat and pushes back to the list; the Mac shows the list as a sidebar beside the chat.
 struct RootView: View {
+    @State private var model = ChatModel()
+    @AppStorage(DaemonAddress.key) private var address = DaemonAddress.standard
     @State private var column = NavigationSplitViewColumn.detail
     @State private var selection: SidebarItem? = .chat
+    @State private var showsSettings = false
 
     var body: some View {
         NavigationSplitView(preferredCompactColumn: $column) {
-            Sidebar(selection: $selection) { item in
+            Sidebar(runs: model.runs, selection: $selection) { item in
                 selection = item
                 column = .detail
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             #if os(iOS)
-                ChatScreen().toolbar { menu }
+                ChatScreen(problem: model.problem).toolbar { menu }
             #else
-                ChatScreen().navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                ChatScreen(problem: model.problem).navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #endif
         }
+        .task(id: address) { await model.connect(to: address) }
+        #if os(iOS)
+            .sheet(isPresented: $showsSettings) {
+                NavigationStack {
+                    SettingsView()
+                        .navigationTitle("Ayarlar")
+                        .toolbar { Button("Bitti", role: .confirm) { showsSettings = false } }
+                }
+            }
+        #endif
     }
 
     #if os(iOS)
@@ -37,6 +51,7 @@ struct RootView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button("Çalışmalar", systemImage: "list.bullet") { column = .sidebar }
+                    Button("Ayarlar", systemImage: "gearshape") { showsSettings = true }
                 } label: {
                     Label("Daha fazla", systemImage: "ellipsis")
                 }
@@ -49,6 +64,7 @@ struct RootView: View {
 /// the system: the system fills a focused Mac sidebar row with the accent (ink), and tokens.md wants a quiet
 /// `signal.selectionFill` with the text staying ink.
 struct Sidebar: View {
+    let runs: [RunSummary]
     @Binding var selection: SidebarItem?
     let choose: (SidebarItem) -> Void
 
@@ -56,6 +72,11 @@ struct Sidebar: View {
         List {
             SidebarRow(isSelected: selection == .chat, action: { choose(.chat) }) {
                 Label("Sohbet", systemImage: "bubble.left")
+            }
+            if !runs.isEmpty {
+                Section("Çalışmalar") {
+                    ForEach(runs) { RunRow(run: $0) }
+                }
             }
         }
         .navigationTitle(Text(verbatim: "LEKAS"))
