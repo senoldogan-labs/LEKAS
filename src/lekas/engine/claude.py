@@ -3,7 +3,9 @@
 The SDK bundles a pinned Claude Code CLI, so upgrading the `claude-agent-sdk` package is the only way the CLI changes;
 such an upgrade is its own PR. Runs bill the owner's Claude plan: an inherited ANTHROPIC_API_KEY is blanked so the
 CLI never switches to per-token billing, and `setting_sources=[]` keeps the owner's own ~/.claude settings, hooks and
-CLAUDE.md files out of LEKAS's runs.
+CLAUDE.md files out of LEKAS's runs. Tool search is off: with it the CLI shows LEKAS's MCP tools by name only, and the
+model guessed their arguments wrong on the first call of every live run (one lost turn each); the dozen schemas cost
+little next to that.
 """
 
 from collections.abc import AsyncIterator
@@ -32,7 +34,7 @@ def engine_options(
         mcp_servers=servers,
         allowed_tools=[*BUILT_IN_TOOLS, *extra_tools],
         permission_mode="bypassPermissions",
-        env={"ANTHROPIC_API_KEY": ""},
+        env={"ANTHROPIC_API_KEY": "", "ENABLE_TOOL_SEARCH": "false"},  # see the module docstring
     )
 
 

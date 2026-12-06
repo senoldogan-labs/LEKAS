@@ -10,17 +10,17 @@ from lekas.server.hub import RunHub, Runner
 from lekas.store.runs import RunStore
 
 
-async def scripted(prompt: str) -> AsyncIterator[RunEvent]:
+async def scripted(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
     yield StatusEvent(kind="status", text="Düşünüyor")
     yield DeltaEvent(kind="delta", text=prompt)
     yield FinishedEvent(kind="finished", ok=True, answer=prompt, turns=1, duration_ms=5, cost_usd=None, session_id="s")
 
 
-async def silent(prompt: str) -> AsyncIterator[RunEvent]:
+async def silent(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
     yield StatusEvent(kind="status", text=prompt)
 
 
-async def broken(prompt: str) -> AsyncIterator[RunEvent]:
+async def broken(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
     yield StatusEvent(kind="status", text=prompt)
     message = "engine went away"
     raise ConnectionError(message)

@@ -10,7 +10,7 @@ import structlog
 from lekas.core.runs import FinishedEvent, NumberedEvent, RunEvent, RunState, state_after, stopped_event
 from lekas.store.runs import RunStore
 
-Runner = Callable[[str], AsyncIterator[RunEvent]]
+Runner = Callable[[str, str], AsyncIterator[RunEvent]]  # (run_id, prompt) -> the run's events
 
 log = structlog.stdlib.get_logger()
 
@@ -63,7 +63,7 @@ class RunHub:
 
     async def _pump(self, run_id: str, prompt: str) -> None:
         seq = 0
-        async for event in self._runner(prompt):
+        async for event in self._runner(run_id, prompt):
             await self._record_whole(run_id, NumberedEvent(seq=seq, event=event), state_after(event))
             seq += 1
             if isinstance(event, FinishedEvent):

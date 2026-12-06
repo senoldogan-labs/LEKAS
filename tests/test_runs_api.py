@@ -19,7 +19,7 @@ from lekas.server.routes import RunStarted
 _SUMMARIES = TypeAdapter(list[RunSummary])
 
 
-async def scripted(prompt: str) -> AsyncIterator[RunEvent]:
+async def scripted(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
     yield StatusEvent(kind="status", text="Düşünüyor")
     yield DeltaEvent(kind="delta", text=f"echo {prompt}")
     yield FinishedEvent(
