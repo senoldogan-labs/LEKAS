@@ -1,6 +1,8 @@
 """The accessibility outline: silent containers skipped, refs on controls, a line budget."""
 
-from lekas.core.ax_outline import AXNode, outline_of
+import pytest
+
+from lekas.core.ax_outline import AXNode, outline_of, ref_of
 
 
 def node(role: str, label: str, children: tuple[AXNode, ...]) -> AXNode:
@@ -36,3 +38,10 @@ def test_outline_counts_what_it_leaves_out() -> None:
     assert len(outline.text.splitlines()) == 2
     assert outline.left_out == 3
     assert list(outline.refs) == []
+
+
+def test_ref_of_finds_a_control_by_role_and_label() -> None:
+    outline = outline_of(WINDOW, 10)
+    assert ref_of(outline, "button", "8") == "e2"
+    with pytest.raises(LookupError):
+        ref_of(outline, "button", "9")
