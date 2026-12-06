@@ -43,7 +43,7 @@ actor ChatFeed {
         splitters[runId] = AnswerSplitter()
         turns.append(
             Turn(
-                id: runId, prompt: prompt, startedAt: startedAt, answer: [], settledBlocks: 0, tools: [],
+                id: runId, prompt: prompt, startedAt: startedAt, answer: [], answerText: "", settledBlocks: 0, tools: [],
                 status: .thinking, end: nil))
         changed()
     }
@@ -119,6 +119,7 @@ actor ChatFeed {
             turn.answer = split.blocks
             turn.settledBlocks = turn.end == nil ? split.settledCount : split.blocks.count
             turn.tools = answer(of: runId)?.tools ?? []
+            turn.answerText = answer(of: runId)?.text ?? ""
             let status = state.activeRunId == runId ? state.status : nil
             turn.status = turn.end != nil ? nil : finishing[runId] != nil ? .writing : status
             turns[position] = turn
