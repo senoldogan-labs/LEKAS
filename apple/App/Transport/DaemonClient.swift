@@ -51,6 +51,17 @@ struct DaemonClient: Sendable {
         return try runSummaries(from: try await retrying(label: "GET /runs") { try await send(request, expecting: 200) })
     }
 
+    /// Stops `runId`. A run that already ended answers 409: stopping is done either way.
+    func stopRun(_ runId: String) async throws {
+        var request = URLRequest(url: base.appending(path: "runs/\(runId)/stop"))
+        request.httpMethod = "POST"
+        do {
+            _ = try await send(request, expecting: 200)
+        } catch let error as DaemonError where error.status == 409 {
+            Self.log.info("stop of an ended run: \(runId, privacy: .public)")
+        }
+    }
+
     /// Every event of `runId` after `after`, as the daemon streams them. Ends after `finished`, or early when the
     /// daemon closes the stream (the caller resumes with the last seq).
     func events(runId: String, after: Int) -> AsyncThrowingStream<NumberedRunEvent, any Error> {

@@ -4,6 +4,8 @@ import SwiftUI
 /// What the sidebar can select.
 enum SidebarItem: Hashable {
     case chat
+    /// One run: the chat scrolls to its turn.
+    case run(String)
 }
 
 /// The shell: one `NavigationSplitView` for both platforms (components.md, Navigation). The iPhone opens on the
@@ -24,9 +26,9 @@ struct RootView: View {
             .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 320)
         } detail: {
             #if os(iOS)
-                ChatScreen(model: model).toolbar { menu }
+                ChatScreen(model: model, focus: focusedRun).toolbar { menu }
             #else
-                ChatScreen(model: model).navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                ChatScreen(model: model, focus: focusedRun).navigationTitle("Sohbet").toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
             #endif
         }
         .task(id: address) { await model.connect(to: address) }
@@ -39,6 +41,10 @@ struct RootView: View {
                 }
             }
         #endif
+    }
+
+    private var focusedRun: String? {
+        if case .run(let runId) = selection { runId } else { nil }
     }
 
     #if os(iOS)
@@ -75,7 +81,11 @@ struct Sidebar: View {
             }
             if !runs.isEmpty {
                 Section("Çalışmalar") {
-                    ForEach(runs) { RunRow(run: $0) }
+                    ForEach(runs) { run in
+                        SidebarRow(isSelected: selection == .run(run.runId), action: { choose(.run(run.runId)) }) {
+                            RunRow(run: run)
+                        }
+                    }
                 }
             }
         }

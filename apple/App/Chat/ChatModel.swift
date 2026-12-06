@@ -15,17 +15,27 @@ final class ChatModel {
     private(set) var turns: [Turn] = []
     private(set) var runs: [RunSummary] = []
     private(set) var problem: ChatProblem?
+    /// False until the history is folded and handed over, so the transcript appears once, already at the bottom.
+    private(set) var hasLoaded = false
     @ObservationIgnored private var client: DaemonClient?
     @ObservationIgnored private var feed: ChatFeed?
     @ObservationIgnored private var follows: [String: Task<Void, Never>] = [:]
 
-    /// How many runs the sidebar lists.
+    /// How many earlier runs the chat shows and the sidebar lists.
     static let historyLength = 20
+
+    /// The run in flight, if any.
+    var activeRunId: String? { turns.last(where: { $0.end == nil })?.id }
 
     /// Drops what is shown and reads the chat again from the daemon at `address`.
     func connect(to address: String) async {
         follows.values.forEach { $0.cancel() }
-        (follows, turns, runs, problem) = ([:], [], [], nil)
+        (follows, turns, runs, problem, hasLoaded) = ([:], [], [], nil, false)
+        defer { hasLoaded = true }
+        guard !address.isEmpty else {
+            problem = ChatProblem(title: "Ayarlar'dan Mac adresini gir", detail: "Ayarlar → Mac adresi")
+            return
+        }
         guard let base = URL(string: address), ["http", "https"].contains(base.scheme), base.host() != nil else {
             problem = ChatProblem(title: "Mac adresi geçersiz", detail: address)
             return
@@ -34,7 +44,9 @@ final class ChatModel {
         let feed = ChatFeed { [weak self] turns in self?.turns = turns }
         (self.client, self.feed) = (client, feed)
         do {
-            runs = try await client.runs(limit: Self.historyLength)
+            let recent = try await client.runs(limit: Self.historyLength)
+            runs = recent
+            try await readHistory(recent.reversed(), client: client, feed: feed)
         } catch {
             show(error)
         }
@@ -52,6 +64,32 @@ final class ChatModel {
             runs = try await client.runs(limit: Self.historyLength)
         } catch {
             show(error)
+        }
+    }
+
+    /// Stops the run in flight; its `finished` event arrives on the stream.
+    func stop() async {
+        guard let client, let runId = activeRunId else { return }
+        do {
+            try await client.stopRun(runId)
+        } catch {
+            show(error)
+        }
+    }
+
+    /// Ended runs are read whole before the chat appears; running ones are followed in the background.
+    private func readHistory(_ history: [RunSummary], client: DaemonClient, feed: ChatFeed) async throws {
+        for run in history {
+            await feed.ask(prompt: run.prompt, runId: run.runId, startedAt: Date(timeIntervalSince1970: run.startedAt))
+        }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            for run in history where run.state != .running {
+                group.addTask { try await feed.follow(run.runId, client: client) }
+            }
+            try await group.waitForAll()
+        }
+        for run in history where run.state == .running {
+            follow(run.runId, client: client, feed: feed)
         }
     }
 
