@@ -6,6 +6,11 @@ import SwiftUI
 /// recording glyph while dictating.
 struct Composer: View {
     @Binding var draft: String
+    @Binding var attachments: [ComposerAttachment]
+    /// Whether the daemon takes uploads: "+" shows only then.
+    let canAttach: Bool
+    let attach: (ComposerAttachment) -> Void
+    let retryUpload: (ComposerAttachment.ID) -> Void
     var isFocused: FocusState<Bool>.Binding
     let isRunning: Bool
     let isRecording: Bool
@@ -15,7 +20,22 @@ struct Composer: View {
     let dictate: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !attachments.isEmpty {
+                AttachmentStrip(
+                    attachments: attachments, remove: { id in attachments.removeAll { $0.id == id } },
+                    retry: retryUpload)
+            }
+            row
+        }
+        .padding(.leading, Self.slotInset)
+        .padding([.vertical, .trailing], Self.slotInset)
+        .composerSurface(isFocused: isFocused.wrappedValue)
+    }
+
+    private var row: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if canAttach { AttachMenu(add: attach) }
             field
             if isRecording {
                 Button("Dikteyi bitir", systemImage: "waveform", action: dictate)
@@ -34,9 +54,6 @@ struct Composer: View {
                     .buttonStyle(PlainCircleButtonStyle())
             }
         }
-        .padding(.leading, Self.fieldInset)
-        .padding([.vertical, .trailing], Self.slotInset)
-        .composerSurface(isFocused: isFocused.wrappedValue)
     }
 
     private var field: some View {
@@ -65,7 +82,10 @@ struct Composer: View {
     }
 
     private var sendButton: some View {
-        Button("Gönder", systemImage: "arrow.up", action: send).buttonStyle(FilledCircleButtonStyle())
+        Button("Gönder", systemImage: "arrow.up", action: send)
+            .buttonStyle(FilledCircleButtonStyle())
+            // Every file must be uploaded first, and a message into a running run carries none.
+            .disabled(attachments.contains { $0.uploadedId == nil } || (!attachments.isEmpty && isRunning))
     }
 
     private var stopButton: some View {
@@ -79,11 +99,9 @@ struct Composer: View {
 
     #if os(iOS)
         private static let lines = 1...6
-        private static let fieldInset: CGFloat = 16
         private static let slotInset: CGFloat = 7
     #else
         private static let lines = 1...10
-        private static let fieldInset: CGFloat = 12
         private static let slotInset: CGFloat = 8
     #endif
 }

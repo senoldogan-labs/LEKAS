@@ -1,5 +1,6 @@
 import LekasKit
 import SwiftUI
+import os
 
 /// The chat column: the transcript on the solid canvas, the composer under it. With no turns yet, the face and the
 /// opening question (components.md, Empty states).
@@ -15,8 +16,10 @@ struct ChatScreen: View {
     @State private var isFarFromBottom = false
     @State private var sends = 0
     @State private var dictation = Dictation()
+    @State private var attachments: [ComposerAttachment] = []
     /// The home indicator's inset, or the keyboard's height while it is up.
     @State private var bottomSafeArea: CGFloat = 0
+    private static let log = Logger(subsystem: "com.senoldogan.lekas", category: "attachments")
 
     var body: some View {
         Group {
@@ -67,7 +70,9 @@ struct ChatScreen: View {
     private var bottomBar: some View {
         GlassEffectContainer(spacing: 12) {
             Composer(
-                draft: $draft, isFocused: $isComposing, isRunning: model.activeRunId != nil,
+                draft: $draft, attachments: $attachments, canAttach: model.acceptsAttachments, attach: attach,
+                retryUpload: retryUpload,
+                isFocused: $isComposing, isRunning: model.activeRunId != nil,
                 isRecording: dictation.isRecording, send: send, stop: { Task { await model.stop() } },
                 dictate: dictate
             )
@@ -135,11 +140,39 @@ struct ChatScreen: View {
     private func send() {
         if dictation.isRecording { dictation.stop() }
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !prompt.isEmpty else { return }
-        draft = ""
+        // Return on the Mac reaches here even while send is off: the same rule as the button.
+        let ids = attachments.compactMap(\.uploadedId)
+        guard !prompt.isEmpty, ids.count == attachments.count, ids.isEmpty || model.activeRunId == nil else { return }
+        (draft, attachments) = ("", [])
         sends += 1
         position.scrollTo(edge: .bottom)
-        Task { await model.send(prompt, attachmentIds: []) }
+        Task { await model.send(prompt, attachmentIds: ids) }
+    }
+
+    /// Adds a picked file and uploads it at once; its tile shows how that goes.
+    private func attach(_ item: ComposerAttachment) {
+        attachments.append(item)
+        Task { await upload(item) }
+    }
+
+    private func retryUpload(_ id: ComposerAttachment.ID) {
+        guard let index = attachments.firstIndex(where: { $0.id == id }) else { return }
+        attachments[index].upload = .sending
+        let item = attachments[index]
+        Task { await upload(item) }
+    }
+
+    private func upload(_ item: ComposerAttachment) async {
+        let result: ComposerAttachment.Upload
+        do {
+            result = .sent(id: try await model.upload(name: item.name, mime: item.mime, data: item.data).id)
+        } catch {
+            Self.log.error("upload failed: name=\(item.name, privacy: .public) error=\(String(describing: error), privacy: .public)")
+            result = .failed
+        }
+        // The owner may have removed it meanwhile.
+        guard let index = attachments.firstIndex(where: { $0.id == item.id }) else { return }
+        attachments[index].upload = result
     }
 
     #if os(iOS)

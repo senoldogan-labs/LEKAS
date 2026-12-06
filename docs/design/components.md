@@ -197,6 +197,14 @@ Keys: iPhone Return = newline (a hardware keyboard behaves like the Mac). Mac Re
 stops, Esc stops only when the field is empty, ↑ in an empty field edits the last message, ⌘L focuses the composer.
 Drafts survive app restarts.
 
+**Attachments.** `plus` opens a menu: `Fotoğraflar` (photos and videos), `Dosyalar`. It shows only
+when `GET /health` says `attachments: true`. Added files sit above the field inside the composer: image thumbnails
+64 / 56, radius `thumbnail`, other files as a `bg.code` tile with `film` or `doc` and the name; each has a remove
+button (`xmark.circle.fill`). A file uploads (`POST /attachments`) the moment it is picked: its tile dims under a small
+spinner until then, and a failed one shows `exclamationmark.triangle.fill` in `signal.error` and uploads again when
+tapped. Photos go at most 2048 px on the long edge as JPEG (HEIC too); videos and files go as they are. Send stays off
+until every file is up; the message then names them by id. A message into a running run carries no files.
+
 **Dictation.** Turkish (`tr-TR`) through `SFSpeechRecognizer`, on the device whenever the recognizer can, fed by
 `AVAudioEngine`. The microphone and speech permissions are asked on the first tap only. The transcript fills the
 field live; tapping the glyph or sending ends it. A denied permission or a failure shows one alert with the place to
