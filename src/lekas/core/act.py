@@ -9,11 +9,14 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-type Action = Literal["click", "fill", "type", "press", "select", "check", "uncheck", "scroll", "upload"]
+type Action = Literal[
+    "click", "fill", "type", "press", "select", "check", "uncheck", "scroll", "upload", "accept_dialog"
+]
 
 _NEEDS_REF: frozenset[str] = frozenset({"click", "fill", "type", "select", "check", "uncheck", "upload"})
 _NEEDS_TEXT: frozenset[str] = frozenset({"fill", "type", "press", "select"})
 _MAX_DIFF_LINES = 60
+_MAX_DIALOG_CHARS = 200
 # What Playwright's call log says about one click attempt that could not go through; the last one says why it timed out.
 _COVERED = "intercepts pointer events"
 _OTHER_BLOCKS: tuple[str, ...] = (
@@ -32,7 +35,9 @@ class Step(BaseModel):
     do: Action
     ref: str | None = Field(default=None, description="Element ref from the outline, e.g. e12")
     text: str | None = Field(
-        default=None, description="fill/type: the text; press: a key like Enter; select: the option's label"
+        default=None,
+        description="fill/type: the text; press: a key like Enter; select: the option's label; "
+        "accept_dialog: the answer to a prompt dialog",
     )
     files: list[str] | None = Field(default=None, description="upload: absolute paths of the files")
 
@@ -54,6 +59,17 @@ class StepOutcome(BaseModel):
     step: Step
     note: str  # "ok", "nothing changed", or why it failed
     failed: bool
+
+
+class AskedDialog(BaseModel):
+    """A JavaScript dialog (alert, confirm, prompt, beforeunload) the page opened, and how it was answered."""
+
+    model_config = ConfigDict(frozen=True)
+
+    kind: str
+    message: str
+    accepted: bool
+    answer: str | None  # what an accepted prompt was answered with
 
 
 class StepError(ValueError):
@@ -83,6 +99,25 @@ def blocked_by_cover(call_log: str) -> bool:
 def covered_note(cover: str) -> str:
     """The failure of a click on a covered element; ``cover`` is the covering element's outline line."""
     return f"covered by {cover}; act on it first"
+
+
+def dialog_note(asked: AskedDialog) -> str:
+    """What a step's report says about one dialog: ``the page asked: confirm 'Delete 3 files?'; dismissed``."""
+    message = " ".join(asked.message.split())
+    if len(message) > _MAX_DIALOG_CHARS:
+        message = message[: _MAX_DIALOG_CHARS - 1] + "…"
+    if not asked.accepted:
+        verdict = "dismissed"
+    elif asked.answer is not None:
+        verdict = f"accepted with '{asked.answer}'"
+    else:
+        verdict = "accepted"
+    return f"the page asked: {asked.kind} '{message}'; {verdict}"
+
+
+def with_dialogs(note: str, asked: list[AskedDialog]) -> str:
+    """A step's note followed by the dialogs the page opened during it."""
+    return "; ".join([note, *(dialog_note(a) for a in asked)])
 
 
 def outline_diff(before: list[str], after: list[str]) -> tuple[list[str], list[str]]:

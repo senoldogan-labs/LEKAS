@@ -105,6 +105,43 @@ async def test_a_dead_click_on_a_page_that_changes_by_itself_says_nothing_change
         assert report.splitlines()[0] == f"1. click {live}: ok", report
 
 
+async def test_a_dialog_is_dismissed_by_default_and_the_step_says_what_the_page_asked(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "dialogs.html").as_uri(), None)
+    delete, save = ref_of(view.outline, "Delete files"), ref_of(view.outline, "Save")
+    report = await session.act([Step(do="click", ref=delete)], None)
+    assert (
+        report.splitlines()[0]
+        == f"1. click {delete}: nothing changed; the page asked: confirm 'Delete 3 files?'; dismissed"
+    )
+    assert report.endswith("The outline did not change.")  # dismissed: nothing was deleted
+    report = await session.act([Step(do="click", ref=save)], None)
+    assert report.splitlines()[0] == f"1. click {save}: ok; the page asked: alert 'Saved!'; dismissed"
+    assert "+ Saved" in report
+
+
+async def test_accept_dialog_says_yes_to_the_next_dialog_only_and_answers_a_prompt(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "dialogs.html").as_uri(), None)
+    delete, rename = ref_of(view.outline, "Delete files"), ref_of(view.outline, "Rename")
+    report = await session.act([Step(do="accept_dialog"), Step(do="click", ref=delete)], None)
+    first, second = report.splitlines()[:2]
+    assert first == "1. accept_dialog: ok, the next dialog will be accepted"
+    assert second == f"2. click {delete}: ok; the page asked: confirm 'Delete 3 files?'; accepted"
+    assert "+ Deleted 3 files" in report
+    report = await session.act([Step(do="click", ref=delete)], None)  # nothing is accepted unless a step asks
+    assert "dismissed" in report.splitlines()[0]
+    report = await session.act([Step(do="accept_dialog", text="Ada"), Step(do="click", ref=rename)], None)
+    assert report.splitlines()[1] == f"2. click {rename}: ok; the page asked: prompt 'New name?'; accepted with 'Ada'"
+    assert "+ Renamed to Ada" in report
+    report = await session.act([Step(do="accept_dialog")], None)
+    assert report.splitlines()[1] == "accept_dialog was not used: no dialog opened after it"
+    report = await session.act([Step(do="click", ref=delete)], None)  # and the unused order did not wait for later
+    assert "dismissed" in report.splitlines()[0]
+
+
 async def test_a_click_under_a_sticky_header_still_scrolls_out_from_under_it(
     session: BrowserSession, pages: Path
 ) -> None:

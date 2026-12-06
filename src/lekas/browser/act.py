@@ -9,16 +9,19 @@ on a live page still says "nothing changed".
 A click, check or uncheck that a dialog covers (a cookie banner) is not retried for the whole action timeout: if
 Playwright's first ``_COVER_MS`` show the target still covered by a dialog, the step fails naming it. Other covers (a
 spinner, a toast) are waited out like any slowness.
+
+JavaScript dialogs are answered the moment they open, dismissed unless an ``accept_dialog`` step armed the tab's
+``DialogDesk``, and each step's note says what the page asked.
 """
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
+from playwright.async_api import Dialog, Locator, Page
 from playwright.async_api import Error as PlaywrightError
-from playwright.async_api import Locator, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.core.act import Step, StepOutcome, blocked_by_cover, covered_note
+from lekas.core.act import AskedDialog, Step, StepOutcome, blocked_by_cover, covered_note, with_dialogs
 from lekas.core.outline import outline_lines, parse_snapshot
 
 # Installs the change counter once per document and returns its value. It counts what the page does in answer to a
@@ -126,10 +129,59 @@ class StepLimits:
     settle_ms: float
 
 
-async def watch(page: Page) -> None:
+@dataclass(frozen=True, slots=True)
+class _Accept:
+    """The order to accept the next dialog; a prompt gets ``answer``."""
+
+    answer: str | None
+
+
+class DialogDesk:
+    """One tab's JavaScript dialogs: what the page asked since the last report, and how the next one is answered.
+
+    A dialog blocks the page until it is answered, so each is answered the moment it opens: dismissed, unless an
+    ``accept_dialog`` step armed the desk, which accepts exactly the next one (a prompt with the step's text).
+    """
+
+    def __init__(self) -> None:
+        self._asked: list[AskedDialog] = []
+        self._armed: _Accept | None = None
+
+    def arm(self, answer: str | None) -> str:
+        """Accept the next dialog instead of dismissing it; returns the step's note."""
+        self._armed = _Accept(answer)
+        return "ok, the next dialog will be accepted" + (f" with '{answer}'" if answer is not None else "")
+
+    def disarm(self) -> bool:
+        """End the batch's arming; true when no dialog came to use it."""
+        unused, self._armed = self._armed is not None, None
+        return unused
+
+    def take(self) -> list[AskedDialog]:
+        """The dialogs asked since the last call."""
+        asked, self._asked = self._asked, []
+        return asked
+
+    async def answer(self, dialog: Dialog) -> None:
+        """The page's ``dialog`` event: answer it now, and remember what it asked."""
+        armed, self._armed = self._armed, None
+        reply = armed.answer if armed is not None and dialog.type == "prompt" else None
+        self._asked.append(
+            AskedDialog(kind=dialog.type, message=dialog.message, accepted=armed is not None, answer=reply)
+        )
+        if armed is None:
+            await dialog.dismiss()
+        else:
+            await dialog.accept(reply)
+
+
+async def watch(page: Page) -> DialogDesk:
     """Start counting the page's changes from the first moment of each document it loads, so that by the time of a
-    click the page's own ticking is already known."""
+    click the page's own ticking is already known, and answer its dialogs; the desk holds what they asked."""
     await page.add_init_script(f"({_COUNT})()")
+    desk = DialogDesk()
+    page.on("dialog", desk.answer)
+    return desk
 
 
 async def _count(page: Page) -> int:
@@ -212,7 +264,7 @@ async def _scroll(page: Page, step: Step) -> str:
     return "ok"
 
 
-async def _run(page: Page, step: Step, limits: StepLimits) -> str:  # noqa: C901 -- one branch per action
+async def _run(page: Page, step: Step, limits: StepLimits, desk: DialogDesk) -> str:  # noqa: C901 -- one branch per action
     ref, text = step.ref or "", step.text or ""
     match step.do:
         case "click":
@@ -237,6 +289,8 @@ async def _run(page: Page, step: Step, limits: StepLimits) -> str:  # noqa: C901
             return await _upload(page, ref, step.files or [], limits)
         case "scroll":
             return await _scroll(page, step)
+        case "accept_dialog":
+            return desk.arm(step.text)
     return "ok"
 
 
@@ -247,12 +301,15 @@ def _why(error: PlaywrightError) -> str:
     return f"failed: {blocker}" if blocker else f"failed: {lines[0] if lines else type(error).__name__}"
 
 
-async def run_step(page: Page, step: Step, limits: StepLimits) -> StepOutcome:
-    """Run one step; a Playwright failure becomes a failed outcome naming what blocked it."""
+async def run_step(page: Page, step: Step, limits: StepLimits, desk: DialogDesk) -> StepOutcome:
+    """Run one step; a Playwright failure becomes a failed outcome naming what blocked it.
+
+    The note ends with every dialog the page opened since the last step, and how it was answered.
+    """
     try:
-        note = await _run(page, step, limits)
+        note = await _run(page, step, limits, desk)
     except PlaywrightTimeout as error:
-        return StepOutcome(step=step, note=_why(error), failed=True)
+        return StepOutcome(step=step, note=with_dialogs(_why(error), desk.take()), failed=True)
     except (UnknownRefError, CoveredError) as error:
-        return StepOutcome(step=step, note=f"failed: {error}", failed=True)
-    return StepOutcome(step=step, note=note, failed=False)
+        return StepOutcome(step=step, note=with_dialogs(f"failed: {error}", desk.take()), failed=True)
+    return StepOutcome(step=step, note=with_dialogs(note, desk.take()), failed=False)
