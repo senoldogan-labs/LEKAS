@@ -17,6 +17,7 @@ from lekas.core.reading import EvalInput, ReadTextInput, ScreenshotInput, TabsIn
 type ToolArgs = Mapping[str, object]
 type ToolResult = dict[str, object]
 type BrowserTool = SdkMcpTool[ToolArgs]
+type SessionSource = Callable[[], Awaitable[BrowserSession]]  # the run's session, made on the first browser call
 
 OPEN_HELP = (
     "Open a URL in a new tab (or the given tab) and return the page's outline in the same result: no snapshot call "
@@ -61,22 +62,22 @@ def make_tool[M: BaseModel](
     return SdkMcpTool(name=name, description=help_text, input_schema=model.model_json_schema(), handler=handler)
 
 
-def browser_tools(session: BrowserSession) -> list[BrowserTool]:
-    """Every browser tool bound to one run's browser session."""
-    return sorted([*_page_tools(session), *_reading_tools(session)], key=lambda tool: tool.name)
+def browser_tools(source: SessionSource) -> list[BrowserTool]:
+    """Every browser tool bound to one run's browser session, which ``source`` gives (starting it when needed)."""
+    return sorted([*_page_tools(source), *_reading_tools(source)], key=lambda tool: tool.name)
 
 
-def _page_tools(session: BrowserSession) -> list[BrowserTool]:
+def _page_tools(source: SessionSource) -> list[BrowserTool]:
     """The tools that load a page or act on it."""
 
     async def open_page(args: OpenInput) -> ToolResult:
-        return text_result(page_view_text(await session.open(args.url, args.tab)))
+        return text_result(page_view_text(await (await source()).open(args.url, args.tab)))
 
     async def snapshot(args: SnapshotInput) -> ToolResult:
-        return text_result(page_view_text(await session.view(args.tab)))
+        return text_result(page_view_text(await (await source()).view(args.tab)))
 
     async def act(args: ActInput) -> ToolResult:
-        return text_result(await session.act(args.steps, args.tab))
+        return text_result(await (await source()).act(args.steps, args.tab))
 
     return [
         make_tool("browser_act", ACT_HELP, ActInput, act),
@@ -85,19 +86,23 @@ def _page_tools(session: BrowserSession) -> list[BrowserTool]:
     ]
 
 
-def _reading_tools(session: BrowserSession) -> list[BrowserTool]:
+def _reading_tools(source: SessionSource) -> list[BrowserTool]:
     """The tools that read a page, run a script in it, or handle the run's tabs."""
 
     async def read(args: ReadTextInput) -> ToolResult:
+        session = await source()
         return text_result(await read_text(session.page(args.tab)[1], args.ref, args.start, session.read_chars))
 
     async def picture(args: ScreenshotInput) -> ToolResult:
+        session = await source()
         return image_result(await screenshot_jpeg(session.page(args.tab)[1], args.ref))
 
     async def script(args: EvalInput) -> ToolResult:
+        session = await source()
         return text_result(await run_script(session.page(args.tab)[1], args.script))
 
     async def tabs(args: TabsInput) -> ToolResult:
+        session = await source()
         if args.do == "close":
             await session.close_tab(args.tab or "")
         elif args.do == "switch":

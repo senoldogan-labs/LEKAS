@@ -4,13 +4,12 @@ import argparse
 import json
 import os
 import sys
-from collections.abc import AsyncIterator
 from pathlib import Path
 
 import uvicorn
 
-from lekas.core.runs import RunEvent
-from lekas.engine.claude import engine_options, run_prompt
+from lekas.browser.shared import SharedChrome
+from lekas.engine.tools import tool_runner
 from lekas.server.app import create_app
 from lekas.server.hub import Runner
 
@@ -26,13 +25,8 @@ def lekas_home() -> Path:
 
 
 def engine_runner(home: Path) -> Runner:
-    """The runner that sends each prompt to the engine, working in the home's `work` folder."""
-    options = engine_options(home / "work", ENGINE_MODEL, {}, [])
-
-    def run(prompt: str) -> AsyncIterator[RunEvent]:
-        return run_prompt(prompt, options)
-
-    return run
+    """The runner that sends each prompt to the engine with LEKAS's tools, working in the home's `work` folder."""
+    return tool_runner(SharedChrome(home / "browser" / "profile"), home / "work", ENGINE_MODEL)
 
 
 def openapi_json() -> str:

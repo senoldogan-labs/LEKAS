@@ -10,7 +10,17 @@ from pydantic import BaseModel
 
 from lekas.browser.chrome import launch_headless, profile_dir
 from lekas.browser.session import BrowserSession, Limits, SnapshotTimeoutError, UnknownTabError
-from lekas.browser.tools import BrowserTool, browser_tools
+from lekas.browser.tools import BrowserTool, SessionSource, browser_tools
+
+
+def given(session: BrowserSession) -> SessionSource:
+    """The source of an already started session."""
+
+    async def source() -> BrowserSession:
+        return session
+
+    return source
+
 
 pytestmark = pytest.mark.anyio
 
@@ -30,7 +40,7 @@ class TextResult(BaseModel):
 
 
 async def test_open_returns_a_compact_outline_in_the_same_result(session: BrowserSession, pages: Path) -> None:
-    tools = {tool.name: tool for tool in browser_tools(session)}
+    tools = {tool.name: tool for tool in browser_tools(given(session))}
     text = await call(tools["browser_open"], {"url": (pages / "form.html").as_uri()})
     head, outline = text.split("\n", 1)
     assert head.startswith("[t1] Sign up | file://")
