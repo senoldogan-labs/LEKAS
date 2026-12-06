@@ -63,7 +63,17 @@ def _from_assistant(message: AssistantMessage, status: StatusTracker) -> list[Ru
             summary = summarize_input(json.dumps(block.input, ensure_ascii=False), SUMMARY_LIMIT)
             line = status.on_tool_use(block.id, block.name, block.input)
             events.extend([line] if line is not None else [])
-            events.append(ToolEvent(kind="tool", tool_id=block.id, tool=block.name, summary=summary))
+            shown = status.current
+            events.append(
+                ToolEvent(
+                    kind="tool",
+                    tool_id=block.id,
+                    tool=block.name,
+                    summary=summary,
+                    label=shown.text,
+                    target=shown.target,
+                )
+            )
     return events
 
 

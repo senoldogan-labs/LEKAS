@@ -188,6 +188,11 @@ class StatusTracker:
         self._shown = status
         return StatusEvent(kind="status", text=status.text, target=status.target)
 
+    @property
+    def current(self) -> Status:
+        """The line of the latest tool call (what ``on_tool_use`` showed or found already shown)."""
+        return self._shown
+
     def _status(self, tool: str, tool_input: Mapping[str, object]) -> Status:
         if tool == "WebFetch":
             url = _args(_UrlArgs, tool_input)

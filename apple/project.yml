@@ -1,0 +1,45 @@
+# The LEKAS app for macOS and iPhone. `xcodegen generate --spec apple/project.yml` first generates the design tokens
+# (App/Generated, from docs/design/tokens.json) and then LEKAS.xcodeproj; neither is committed.
+name: LEKAS
+options:
+  bundleIdPrefix: com.senoldogan.lekas
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+  developmentLanguage: tr
+  preGenCommand: swift scripts/generate-tokens.swift ../docs/design/tokens.json App/Generated
+packages:
+  LekasKit:
+    path: LekasKit
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: "YES"
+targets:
+  LEKAS:
+    type: application
+    supportedDestinations: [macOS, iOS]
+    sources:
+      - path: App
+    dependencies:
+      - package: LekasKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.senoldogan.lekas
+        PRODUCT_NAME: LEKAS
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_KEY_CFBundleDisplayName: LEKAS
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: "LEKAS, mikrofon düğmesine bastığında söylediklerini yazıya dökmek için mikrofonu kullanır."
+        INFOPLIST_KEY_NSCameraUsageDescription: "LEKAS, mesajına eklemek istediğin fotoğrafı çekmek için kamerayı kullanır."
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: "LEKAS, söylediklerini mesaj alanına yazmak için konuşma tanımayı kullanır; mümkünse cihazda."
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_GENERATE_ASSET_SYMBOLS: "NO"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        TARGETED_DEVICE_FAMILY: "1"

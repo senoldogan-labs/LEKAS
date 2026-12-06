@@ -1,5 +1,6 @@
 """What a run tells the owner while it works: typed events and the one-line Turkish status."""
 
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -32,6 +33,8 @@ class ToolEvent(BaseModel):
     tool_id: str
     tool: str
     summary: str
+    label: str | None = None  # the Turkish line of the call ("Sayfa açılıyor"); None in runs recorded before it
+    target: str | None = None  # the host or app the call acts on, when known and safe to show
 
 
 class ToolDoneEvent(BaseModel):
@@ -51,6 +54,22 @@ class LimitEvent(BaseModel):
     resets_at: int | None
 
 
+class HeldEvent(BaseModel):
+    """The owner took the run's browser over: its browser tools wait until it is handed back."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["held"]
+    by: Literal["owner"]
+
+
+class ReleasedEvent(BaseModel):
+    """The owner handed the run's browser back (or the run was stopped while held)."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["released"]
+    by: Literal["owner"]
+
+
 class FinishedEvent(BaseModel):
     """The run ended: its answer, whether it succeeded, and what it cost."""
 
@@ -64,8 +83,33 @@ class FinishedEvent(BaseModel):
     session_id: str
 
 
+class SteeredEvent(BaseModel):
+    """The owner's message reached the engine mid-run; it applies from the engine's next step."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steered"]
+    text: str
+
+
+class SteerDroppedEvent(BaseModel):
+    """A message the owner typed that the agent never took in, because the run ended first."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steer_dropped"]
+    text: str
+
+
 RunEvent = Annotated[
-    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | FinishedEvent,
+    StatusEvent
+    | DeltaEvent
+    | ToolEvent
+    | ToolDoneEvent
+    | LimitEvent
+    | SteeredEvent
+    | SteerDroppedEvent
+    | HeldEvent
+    | ReleasedEvent
+    | FinishedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -97,6 +141,29 @@ def state_after(event: RunEvent) -> RunState | None:
     return None
 
 
+class SteerLedger:
+    """The owner's messages written to the engine, by id, until the engine reports taking each one in."""
+
+    def __init__(self) -> None:
+        self._waiting: dict[str, str] = {}  # message id -> text, in the order written
+
+    def sent(self, message_id: str, text: str) -> None:
+        """A message was written to the engine."""
+        self._waiting[message_id] = text
+
+    def taken(self, message_ids: Sequence[str]) -> list[SteeredEvent]:
+        """The engine took these messages in; one `steered` event for each that was waiting (a repeat gives none)."""
+        return [
+            SteeredEvent(kind="steered", text=self._waiting.pop(message_id))
+            for message_id in message_ids
+            if message_id in self._waiting
+        ]
+
+    def unsettled(self) -> list[str]:
+        """The texts written but not yet taken in, in the order written."""
+        return list(self._waiting.values())
+
+
 STOPPED_ANSWER = "Durduruldu"
 INTERRUPTED_ANSWER = "Daemon yeniden başladığı için çalışma yarıda kaldı"
 
@@ -116,6 +183,25 @@ def _cut_short(answer: str) -> FinishedEvent:
 
 
 THINKING_STATUS = "Düşünüyor"
+HELD_STATUS = "Sen kullanıyorsun"
+
+
+def held_events() -> list[RunEvent]:
+    """What a run records when the owner takes its browser over: the hold, and the status line that says so."""
+    return [HeldEvent(kind="held", by="owner"), StatusEvent(kind="status", text=HELD_STATUS)]
+
+
+def released_events() -> list[RunEvent]:
+    """What a run records when the owner hands its browser back: the release, and the status line back to thinking."""
+    return [ReleasedEvent(kind="released", by="owner"), StatusEvent(kind="status", text=THINKING_STATUS)]
+
+
+def handback_note(url: str | None) -> str:
+    """What the model is told in its next browser result after the owner used the page."""
+    where = "has no open tab" if url is None else f"is now at {url}"
+    return f"The owner used the page meanwhile; it {where}."
+
+
 WRITING_STATUS = "Yazıyor"
 
 

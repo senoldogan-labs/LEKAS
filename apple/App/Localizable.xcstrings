@@ -1,0 +1,156 @@
+{
+  "sourceLanguage" : "tr",
+  "strings" : {
+    "%lld adım" : {
+
+    },
+    "Ayarlar" : {
+
+    },
+    "Ayarlar › Gizlilik › Konuşma Tanıma'dan LEKAS'a izin ver." : {
+
+    },
+    "Ayarlar › Gizlilik › Mikrofon'dan LEKAS'a izin ver." : {
+
+    },
+    "Ayarlar'dan Mac adresini gir" : {
+
+    },
+    "Başarısız" : {
+
+    },
+    "Bitti" : {
+
+    },
+    "Daha fazla" : {
+
+    },
+    "Daralt" : {
+
+    },
+    "Dikte durdu" : {
+
+    },
+    "Dikte et" : {
+
+    },
+    "Dikteyi bitir" : {
+
+    },
+    "Dosyalar" : {
+
+    },
+    "Durdur" : {
+
+    },
+    "Durduruldu" : {
+
+    },
+    "Düşünüyor" : {
+
+    },
+    "Ek eklenemedi" : {
+
+    },
+    "Ekle" : {
+
+    },
+    "En yeni mesaja git" : {
+
+    },
+    "Fotoğraflar" : {
+
+    },
+    "Gönder" : {
+
+    },
+    "Kaldır" : {
+
+    },
+    "Kamera" : {
+
+    },
+    "Konuşma tanıma bu cihazda ya da şu an hazır değil." : {
+
+    },
+    "Konuşma tanıma izni yok" : {
+
+    },
+    "Kopyala" : {
+
+    },
+    "Kopyalandı" : {
+
+    },
+    "Kullanım sınırı doldu" : {
+
+    },
+    "Kullanım sınırı doldu · %@'de sürer" : {
+
+    },
+    "LEKAS isteği yanıtlamadı" : {
+
+    },
+    "LEKAS'a yaz" : {
+
+    },
+    "LEKAS'ın çalıştığı Mac. Mac'in kendisinde: %@" : {
+
+    },
+    "Mac adresi" : {
+
+    },
+    "Mac adresi geçersiz" : {
+
+    },
+    "Mac'e ulaşılamıyor" : {
+
+    },
+    "Mac'in Tailscale adresi" : {
+
+    },
+    "Mikrofon izni yok" : {
+
+    },
+    "Ne yapalım?" : {
+
+    },
+    "Sohbet" : {
+
+    },
+    "Tamam" : {
+
+    },
+    "Tamamlandı" : {
+
+    },
+    "Tarayıcı sende" : {
+
+    },
+    "Tümünü göster" : {
+
+    },
+    "Türkçe dikte şu an kullanılamıyor" : {
+
+    },
+    "Yarıda kaldı" : {
+
+    },
+    "Yazıyor" : {
+
+    },
+    "Yüklenemedi, yeniden dene" : {
+
+    },
+    "Yükleniyor" : {
+
+    },
+    "Çalışmalar" : {
+
+    },
+    "Çalışıyor" : {
+
+    }
+  },
+  "version" : "1.0"
+}

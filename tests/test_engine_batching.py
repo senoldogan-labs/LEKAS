@@ -10,6 +10,7 @@ from claude_agent_sdk import AssistantMessage, Message, ResultMessage, StreamEve
 
 from lekas.core.runs import DeltaEvent, FinishedEvent, NumberedEvent, RunEvent, StatusEvent, ToolEvent
 from lekas.engine.claude import run_events
+from lekas.engine.inbox import Inbox
 from lekas.server.hub import RunHub
 from lekas.store.runs import RunStore
 
@@ -36,14 +37,14 @@ async def burst(count: int) -> AsyncIterator[Message]:
 @pytest.mark.anyio
 async def test_a_burst_of_deltas_is_few_events_in_order_with_contiguous_seq(tmp_path: Path) -> None:
     async def runner(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
-        async for event in run_events(burst(1000)):
+        async for event in run_events(burst(1000), Inbox()):
             yield event
 
     async with RunStore(tmp_path / "lekas.sqlite3") as store:
         hub = RunHub(store, runner)
         run_id = await hub.start("x")
         seen: list[NumberedEvent] = [numbered async for numbered in hub.follow(run_id, -1)]
-        stored = await store.events(run_id, -1)
+        stored = await store.events(run_id, -1, 10_000)
     assert seen == stored
     assert [n.seq for n in stored] == list(range(len(stored)))
     assert len(stored) < 60
@@ -69,7 +70,7 @@ async def paused() -> AsyncIterator[Message]:
 async def test_text_waiting_goes_out_at_the_window_even_when_the_model_pauses() -> None:
     start = time.monotonic()
     arrivals: list[tuple[str, float]] = []
-    async for event in run_events(paused()):
+    async for event in run_events(paused(), Inbox()):
         if isinstance(event, DeltaEvent):
             arrivals.append((event.text, time.monotonic() - start))
     assert [text for text, _ in arrivals] == ["a", "bc"]

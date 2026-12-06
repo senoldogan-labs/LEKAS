@@ -12,8 +12,9 @@ class Health(BaseModel):
 
     status: Literal["ok"]
     version: str
+    attachments: bool  # POST /attachments and `attachments` on POST /runs work
 
 
 def health_of(version: str) -> Health:
     """The health of a daemon that answers at all: it is up and reports its version."""
-    return Health(status="ok", version=version)
+    return Health(status="ok", version=version, attachments=True)

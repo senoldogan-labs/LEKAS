@@ -35,7 +35,7 @@ let daemonStream = """
     var parser = ServerSentEventParser()
     let events = try parser.feed(daemonStream).map(numberedRunEvent(from:))
     #expect(events.map(\.seq) == [0, 1, 2, 3, 4, 5])
-    #expect(events[0].event == .status(text: "Web'de arıyor"))
+    #expect(events[0].event == .status(text: "Web'de arıyor", target: nil))
     #expect(events[1].event == .tool(toolId: "t1", tool: "WebSearch", summary: "{\"query\": \"hava Oulu\"}"))
     #expect(events[2].event == .toolDone(toolId: "t1", ok: true))
     let finished = RunFinished(ok: true, answer: "Oulu'da -12 °C.", turns: 2, durationMs: 5300, costUsd: 0.012, sessionId: "s1")
@@ -66,4 +66,24 @@ let daemonStream = """
     let released = ServerSentEvent(event: "released", data: #"{"kind":"released"}"#, id: "8")
     #expect(try numberedRunEvent(from: held) == NumberedRunEvent(seq: 7, event: .held))
     #expect(try numberedRunEvent(from: released) == NumberedRunEvent(seq: 8, event: .released))
+}
+
+@Test func aStatusCarriesItsTargetWhenTheDaemonNamesOne() throws {
+    var parser = ServerSentEventParser()
+    let frame = """
+        id: 3
+        event: status
+        data: {"kind":"status","text":"Sayfa açılıyor","target":"duunitori.fi"}
+
+
+        """
+    let events = try parser.feed(frame).map(numberedRunEvent(from:))
+    #expect(events.map(\.event) == [.status(text: "Sayfa açılıyor", target: "duunitori.fi")])
+}
+
+@Test func aMessageTakenInAndOneDroppedDecode() throws {
+    let taken = ServerSentEvent(event: "steered", data: #"{"kind":"steered","text":"Sadece Oulu"}"#, id: "9")
+    let dropped = ServerSentEvent(event: "steer_dropped", data: #"{"kind":"steer_dropped","text":"Bir de Kemi"}"#, id: "12")
+    #expect(try numberedRunEvent(from: taken) == NumberedRunEvent(seq: 9, event: .steered(text: "Sadece Oulu")))
+    #expect(try numberedRunEvent(from: dropped) == NumberedRunEvent(seq: 12, event: .steerDropped(text: "Bir de Kemi")))
 }

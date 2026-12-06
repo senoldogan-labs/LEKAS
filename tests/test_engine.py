@@ -27,6 +27,7 @@ from lekas.core.runs import (
 )
 from lekas.core.status import StatusTracker
 from lekas.engine.claude import engine_options, run_prompt
+from lekas.engine.inbox import Inbox
 from lekas.engine.translate import run_events_of
 
 
@@ -58,7 +59,7 @@ def test_a_tool_call_sets_the_status_and_is_recorded_short() -> None:
     )
     assert run_events_of(message, StatusTracker()) == [
         StatusEvent(kind="status", text="Web'de aranıyor"),
-        ToolEvent(kind="tool", tool_id="t1", tool="WebSearch", summary='{"query": "a b"}'),
+        ToolEvent(kind="tool", tool_id="t1", tool="WebSearch", summary='{"query": "a b"}', label="Web'de aranıyor"),
     ]
 
 
@@ -119,6 +120,8 @@ def test_a_repeated_status_is_not_sent_again_and_the_page_is_learnt_from_the_ans
             tool_id="t1",
             tool="mcp__lekas__browser_open",
             summary='{"url": "https://www.duunitori.fi/tyopaikat?q=x"}',
+            label="Sayfa açılıyor",
+            target="duunitori.fi",
         ),
     ]
     answer = UserMessage(
@@ -141,6 +144,8 @@ def test_a_repeated_status_is_not_sent_again_and_the_page_is_learnt_from_the_ans
     again = ToolUseBlock(id="t3", name="mcp__lekas__browser_act", input={"steps": [{"do": "click", "ref": "e2"}]})
     second = run_events_of(AssistantMessage(content=[again], model="m"), status)
     assert [event.kind for event in second] == ["tool"]
+    assert isinstance(second[0], ToolEvent)
+    assert (second[0].label, second[0].target) == ("Sayfada tıklanıyor", "duunitori.fi")  # the chip still says it
 
 
 @pytest.mark.live
@@ -149,7 +154,7 @@ async def test_a_live_run_on_the_owners_plan_streams_and_finishes(tmp_path: Path
     if os.environ.get("LEKAS_LIVE") != "1":
         pytest.skip("live runs use the owner's Claude plan: set LEKAS_LIVE=1 to run")
     options = engine_options(tmp_path, "sonnet", {}, [])
-    events: list[RunEvent] = [e async for e in run_prompt("Reply with exactly: LEKAS hazır", options)]
+    events: list[RunEvent] = [e async for e in run_prompt("Reply with exactly: LEKAS hazır", options, Inbox())]
     assert events[0] == StatusEvent(kind="status", text="Düşünüyor")
     assert any(isinstance(e, DeltaEvent) for e in events)
     finished = events[-1]

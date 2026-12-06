@@ -1,6 +1,83 @@
 {
   "components": {
     "schemas": {
+      "Attachment": {
+        "description": "One uploaded file, as the API reports it.",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "mime": {
+            "title": "Mime",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "size": {
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "mime",
+          "size"
+        ],
+        "title": "Attachment",
+        "type": "object"
+      },
+      "Button": {
+        "enum": [
+          "left",
+          "right"
+        ],
+        "type": "string"
+      },
+      "Clicks": {
+        "maximum": 3.0,
+        "minimum": 1.0,
+        "type": "integer"
+      },
+      "DownEvent": {
+        "description": "A mouse button goes down; `clicks` counts the press in a double or triple click.",
+        "properties": {
+          "button": {
+            "$ref": "#/components/schemas/Button"
+          },
+          "clicks": {
+            "$ref": "#/components/schemas/Clicks"
+          },
+          "kind": {
+            "const": "down",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "button",
+          "clicks"
+        ],
+        "title": "DownEvent",
+        "type": "object"
+      },
+      "Fraction": {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -14,9 +91,27 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HandedBack": {
+        "description": "The run's browser is the run's again.",
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "held"
+        ],
+        "title": "HandedBack",
+        "type": "object"
+      },
       "Health": {
         "description": "The daemon's answer to a liveness check.",
         "properties": {
+          "attachments": {
+            "title": "Attachments",
+            "type": "boolean"
+          },
           "status": {
             "const": "ok",
             "title": "Status",
@@ -29,9 +124,113 @@
         },
         "required": [
           "status",
-          "version"
+          "version",
+          "attachments"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "InputAccepted": {
+        "description": "The events were dispatched; `width` and `height` are the viewport their positions were turned into.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "integer"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted",
+          "url",
+          "width",
+          "height"
+        ],
+        "title": "InputAccepted",
+        "type": "object"
+      },
+      "InputBatch": {
+        "description": "The events of one request, in the order they happened.",
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/InputEvent"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "InputBatch",
+        "type": "object"
+      },
+      "InputEvent": {
+        "discriminator": {
+          "mapping": {
+            "down": "#/components/schemas/DownEvent",
+            "key": "#/components/schemas/KeyEvent",
+            "move": "#/components/schemas/MoveEvent",
+            "text": "#/components/schemas/TextEvent",
+            "up": "#/components/schemas/UpEvent",
+            "wheel": "#/components/schemas/WheelEvent"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MoveEvent"
+          },
+          {
+            "$ref": "#/components/schemas/DownEvent"
+          },
+          {
+            "$ref": "#/components/schemas/UpEvent"
+          },
+          {
+            "$ref": "#/components/schemas/WheelEvent"
+          },
+          {
+            "$ref": "#/components/schemas/KeyEvent"
+          },
+          {
+            "$ref": "#/components/schemas/TextEvent"
+          }
+        ]
+      },
+      "KeyEvent": {
+        "description": "A key press by its Playwright name, with up to four modifiers: ``Enter``, ``Shift+Tab``, ``a``.",
+        "properties": {
+          "key": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "const": "key",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "key"
+        ],
+        "title": "KeyEvent",
         "type": "object"
       },
       "Memory": {
@@ -94,6 +293,29 @@
         "title": "Memory",
         "type": "object"
       },
+      "MoveEvent": {
+        "description": "The pointer moves.",
+        "properties": {
+          "kind": {
+            "const": "move",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y"
+        ],
+        "title": "MoveEvent",
+        "type": "object"
+      },
       "RunStarted": {
         "description": "The id of the run that started.",
         "properties": {
@@ -145,8 +367,16 @@
         "type": "object"
       },
       "StartRun": {
-        "description": "What the owner asks for.",
+        "description": "What the owner asks for, with the ids of files uploaded to POST /attachments.",
         "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Attachments",
+            "type": "array"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
@@ -156,6 +386,115 @@
           "prompt"
         ],
         "title": "StartRun",
+        "type": "object"
+      },
+      "SteerAccepted": {
+        "description": "The message is queued; the run's `steered` event says when the agent took it in.",
+        "properties": {
+          "accepted": {
+            "title": "Accepted",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "accepted"
+        ],
+        "title": "SteerAccepted",
+        "type": "object"
+      },
+      "SteerRun": {
+        "description": "What the owner types into the composer of a running run.",
+        "properties": {
+          "text": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "SteerRun",
+        "type": "object"
+      },
+      "TakenOver": {
+        "description": "The run's browser is the owner's; `url` is the page the run was on (None: it has no tab).",
+        "properties": {
+          "held": {
+            "title": "Held",
+            "type": "boolean"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "held",
+          "url"
+        ],
+        "title": "TakenOver",
+        "type": "object"
+      },
+      "TextEvent": {
+        "description": "Text typed at once into the focused field.",
+        "properties": {
+          "kind": {
+            "const": "text",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ],
+        "title": "TextEvent",
+        "type": "object"
+      },
+      "UpEvent": {
+        "description": "A mouse button goes up.",
+        "properties": {
+          "button": {
+            "$ref": "#/components/schemas/Button"
+          },
+          "clicks": {
+            "$ref": "#/components/schemas/Clicks"
+          },
+          "kind": {
+            "const": "up",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "button",
+          "clicks"
+        ],
+        "title": "UpEvent",
         "type": "object"
       },
       "ValidationError": {
@@ -197,6 +536,42 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "WheelDelta": {
+        "maximum": 4000.0,
+        "minimum": -4000.0,
+        "type": "number"
+      },
+      "WheelEvent": {
+        "description": "The page scrolls by `dx`, `dy` CSS pixels under the pointer.",
+        "properties": {
+          "dx": {
+            "$ref": "#/components/schemas/WheelDelta"
+          },
+          "dy": {
+            "$ref": "#/components/schemas/WheelDelta"
+          },
+          "kind": {
+            "const": "wheel",
+            "title": "Kind",
+            "type": "string"
+          },
+          "x": {
+            "$ref": "#/components/schemas/Fraction"
+          },
+          "y": {
+            "$ref": "#/components/schemas/Fraction"
+          }
+        },
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "dx",
+          "dy"
+        ],
+        "title": "WheelEvent",
+        "type": "object"
       }
     }
   },
@@ -206,6 +581,62 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/attachments": {
+      "post": {
+        "description": "The body is the file's raw bytes (not multipart). `X-Lekas-Filename` is the percent-encoded UTF-8 file name; `Content-Type` is its mime type. Start a run with the returned id in `attachments`.",
+        "operationId": "uploadAttachment",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-lekas-filename",
+            "required": true,
+            "schema": {
+              "title": "X-Lekas-Filename",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "content-type",
+            "required": false,
+            "schema": {
+              "default": "application/octet-stream",
+              "title": "Content-Type",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attachment"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "400": {
+            "description": "No usable file name."
+          },
+          "413": {
+            "description": "The file is over 50 MB."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Upload Attachment"
+      }
+    },
     "/health": {
       "get": {
         "operationId": "getHealth",
@@ -383,14 +814,7 @@
             "description": "Successful Response"
           },
           "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
+            "description": "An unknown attachment id."
           }
         },
         "summary": "Start Run"
@@ -437,7 +861,7 @@
     },
     "/runs/{run_id}/events": {
       "get": {
-        "description": "Server-Sent Events: each event's `id` is its seq. Resume after a break with `?after=<seq>` or the `Last-Event-ID` header; the header wins when both are given, because a client that reconnects automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives after every 15 s without an event. The stream can end before the run's `finished` event (the daemon stopped, or the reader fell behind): reconnect with the last seq.",
+        "description": "Server-Sent Events: each event's `id` is its seq. Resume after a break with `?after=<seq>` or the `Last-Event-ID` header; the header wins when both are given, because a client that reconnects automatically keeps its first `after` in the URL but updates the header. A `: ping` comment arrives after every 15 s without an event. The stream can end before the run's `finished` event (the daemon stopped, or the reader fell behind): reconnect with the last seq. The `X-Lekas-High-Water` response header is the run's newest seq when the stream opened (-1 when it has no events): the client has caught up once it holds that seq, and had missed nothing when the header does not exceed its cursor.",
         "operationId": "followRun",
         "parameters": [
           {
@@ -478,7 +902,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "X-Lekas-High-Water": {
+                "schema": {
+                  "type": "integer"
+                }
+              }
+            }
           },
           "422": {
             "content": {
@@ -492,6 +923,198 @@
           }
         },
         "summary": "Follow Run"
+      }
+    },
+    "/runs/{run_id}/handback": {
+      "post": {
+        "description": "The run's browser is the run's again. The next browser tool result the model gets starts with a note that the owner used the page and where it is now. Idempotent.",
+        "operationId": "handBackRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HandedBack"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Hand Back"
+      }
+    },
+    "/runs/{run_id}/input": {
+      "post": {
+        "description": "The owner's taps, scrolls and keys on the held run's page: 1 to 64 events, dispatched in order. x and y are fractions of the picture, turned into CSS pixels with the page's viewport. 409 when the run is not held or has no tab. Nothing typed is logged or stored.",
+        "operationId": "sendInput",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InputBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InputAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Send Input"
+      }
+    },
+    "/runs/{run_id}/messages": {
+      "post": {
+        "operationId": "steerRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid4",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SteerRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SteerAccepted"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "409": {
+            "description": "The run is not running; the app keeps the text in the composer."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Steer Run"
+      }
+    },
+    "/runs/{run_id}/screen": {
+      "get": {
+        "description": "Server-Sent Events of the run's browser tab. `event: frame`, `data: {url, title, width, height, jpeg}`: a JPEG picture (base64) of the tab, where width and height are the page's viewport in CSS pixels when it was painted. `event: idle`, `data: {}`: the run has no tab (yet, or any more). `event: held` and `event: released`, `data: {\"by\": \"owner\"}`: the owner took the browser over or handed it back. A reader that falls behind is sent only the newest frame, and at most 10 frames arrive per second. The screen is cast only while somebody watches. A `: ping` comment arrives after every 15 s without an event. The stream ends when the run ends.",
+        "operationId": "watchScreen",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Watch Screen"
       }
     },
     "/runs/{run_id}/stop": {
@@ -531,6 +1154,46 @@
           }
         },
         "summary": "Stop Run"
+      }
+    },
+    "/runs/{run_id}/takeover": {
+      "post": {
+        "description": "The run's browser tools wait before their next action until handback; an action already running finishes first, then this answers. Idempotent. 409 when the run is not running.",
+        "operationId": "takeOverRun",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TakenOver"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Take Over"
       }
     }
   }

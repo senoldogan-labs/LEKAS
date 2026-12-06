@@ -9,8 +9,10 @@ from typing import get_args
 
 import uvicorn
 
+from lekas.browser.registry import RunBrowsers
 from lekas.browser.shared import SharedChrome
 from lekas.core.evals import Tag
+from lekas.engine.inbox import Inboxes
 from lekas.engine.tools import tool_runner
 from lekas.evals.command import EvalArguments, run_eval
 from lekas.server.app import create_app
@@ -28,26 +30,33 @@ def lekas_home() -> Path:
     return home
 
 
-def engine_runner(home: Path) -> Runner:
-    """The runner that sends each prompt to the engine with LEKAS's tools, working in the home's `work` folder."""
+def engine_runner(home: Path, browsers: RunBrowsers, inboxes: Inboxes) -> Runner:
+    """The runner that sends each prompt to the engine with LEKAS's tools, working in the home's `work` folder.
+
+    Each run's browser is registered in `browsers` while the run is running; it reads steering from `inboxes`.
+    """
     database = home / "lekas.sqlite3"
 
     def memory() -> MemoryStore:
         return MemoryStore(database)
 
-    return tool_runner(SharedChrome(home / "browser" / "profile"), memory, home / "work", ENGINE_MODEL)
+    return tool_runner(
+        SharedChrome(home / "browser" / "profile"), browsers, memory, home / "work", ENGINE_MODEL, inboxes
+    )
 
 
 def openapi_json() -> str:
     """The API contract as stable, sorted JSON text (committed as openapi.json)."""
-    app = create_app(Path("contract-only"), engine_runner(Path("contract-only")))
+    browsers, inboxes = RunBrowsers(), Inboxes()
+    app = create_app(Path("contract-only"), engine_runner(Path("contract-only"), browsers, inboxes), browsers, inboxes)
     return json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
 
 
 def serve(host: str, port: int) -> None:
     """Run the daemon's HTTP server until it is stopped."""
     home = lekas_home()
-    uvicorn.run(create_app(home, engine_runner(home)), host=host, port=port)
+    browsers, inboxes = RunBrowsers(), Inboxes()
+    uvicorn.run(create_app(home, engine_runner(home, browsers, inboxes), browsers, inboxes), host=host, port=port)
 
 
 class Arguments(EvalArguments):

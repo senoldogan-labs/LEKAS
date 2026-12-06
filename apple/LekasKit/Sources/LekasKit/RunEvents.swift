@@ -19,8 +19,9 @@ public struct RunFinished: Equatable, Sendable, Decodable {
 
 /// What a run tells the owner while it works; one case per event kind of src/lekas/core/runs.py.
 public enum RunEvent: Equatable, Sendable, Decodable {
-    /// The daemon's one-line Turkish status ("Web'de arıyor").
-    case status(text: String)
+    /// The daemon's one-line Turkish status ("Sayfa açılıyor") and, when known, what it acts on: a host or an
+    /// app name ("duunitori.fi", "Takvim"), never a full URL.
+    case status(text: String, target: String?)
     /// A piece of the answer as it is written.
     case delta(text: String)
     /// A tool call started, with a short view of its input.
@@ -34,10 +35,14 @@ public enum RunEvent: Equatable, Sendable, Decodable {
     /// The owner gave the browser back and the agent carries on.
     case released
     /// The run ended.
+    /// The engine took in a message the owner sent while the run worked (`POST /runs/{id}/messages`).
+    case steered(text: String)
+    /// A message the owner sent that the run ended before taking in.
+    case steerDropped(text: String)
     case finished(RunFinished)
 
     enum CodingKeys: String, CodingKey {
-        case kind, text, tool, summary, ok
+        case kind, text, target, tool, summary, ok
         case toolId = "tool_id"
         case resetsAt = "resets_at"
     }
@@ -46,7 +51,10 @@ public enum RunEvent: Equatable, Sendable, Decodable {
         let fields = try decoder.container(keyedBy: CodingKeys.self)
         let kind = try fields.decode(String.self, forKey: .kind)
         switch kind {
-        case "status": self = .status(text: try fields.decode(String.self, forKey: .text))
+        case "status":
+            self = .status(
+                text: try fields.decode(String.self, forKey: .text),
+                target: try fields.decodeIfPresent(String.self, forKey: .target))
         case "delta": self = .delta(text: try fields.decode(String.self, forKey: .text))
         case "tool":
             self = .tool(
@@ -58,6 +66,8 @@ public enum RunEvent: Equatable, Sendable, Decodable {
         case "limit": self = .limit(resetsAt: try fields.decodeIfPresent(Int.self, forKey: .resetsAt))
         case "held": self = .held
         case "released": self = .released
+        case "steered": self = .steered(text: try fields.decode(String.self, forKey: .text))
+        case "steer_dropped": self = .steerDropped(text: try fields.decode(String.self, forKey: .text))
         case "finished": self = .finished(try RunFinished(from: decoder))
         default:
             throw DecodingError.dataCorruptedError(

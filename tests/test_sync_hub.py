@@ -24,8 +24,8 @@ class LandingStore(RunStore):
 class LandsAfterRead(LandingStore):
     """The replay is read first; events land after that read, so only the live queue can deliver them."""
 
-    async def events(self, run_id: str, after: int) -> list[NumberedEvent]:
-        recorded = await super().events(run_id, after)
+    async def events(self, run_id: str, after: int, limit: int) -> list[NumberedEvent]:
+        recorded = await super().events(run_id, after, limit)
         await self.land()
         return recorded
 
@@ -33,9 +33,9 @@ class LandsAfterRead(LandingStore):
 class LandsBeforeRead(LandingStore):
     """Events land after the follower subscribed but before the read, so the replay and the queue both hold them."""
 
-    async def events(self, run_id: str, after: int) -> list[NumberedEvent]:
+    async def events(self, run_id: str, after: int, limit: int) -> list[NumberedEvent]:
         await self.land()
-        return await super().events(run_id, after)
+        return await super().events(run_id, after, limit)
 
 
 def finished() -> FinishedEvent:
@@ -66,6 +66,8 @@ async def test_events_landing_during_the_replay_arrive_exactly_once(
     async with store_class(tmp_path / "lekas.sqlite3", land) as store:
         hub = RunHub(store, runner)
         run_id = await hub.start("selam")
+        while await store.last_seq(run_id) < 0:
+            await asyncio.sleep(0)  # the first event is stored, so the follower has a page to replay
         seen = await asyncio.wait_for(_collect(hub, run_id, -1), timeout=5)
     assert [n.seq for n in seen] == list(range(9))
     assert isinstance(seen[-1].event, FinishedEvent)
