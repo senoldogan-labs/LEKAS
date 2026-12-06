@@ -74,6 +74,7 @@ struct Transcript: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isFollowing = true
     @State private var isPlaced = false
+    @State private var isOwnerScrolling = false
 
     var body: some View {
         ScrollView {
@@ -96,8 +97,10 @@ struct Transcript: View {
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(isFollowing ? .bottom : .top, for: .sizeChanges)
+        .onScrollPhaseChange { _, phase in isOwnerScrolling = phase == .interacting || phase == .decelerating }
+        // Only the owner's own scroll stops following: a large chunk landing at the bottom must not.
         .onScrollGeometryChange(for: Bool.self, of: Self.isNearBottom) { _, near in
-            isFollowing = near
+            if near || isOwnerScrolling { isFollowing = near }
             if near { isPlaced = true }
         }
         .opacity(isPlaced ? 1 : 0)

@@ -28,7 +28,7 @@ private func daemonEvents() throws -> [NumberedRunEvent] {
         state = try applying(state, event, runId: "r1")
         lines.append(state.status)
     }
-    let searching = ChatStatus.working("Web'de arıyor")
+    let searching = ChatStatus.working("Web'de arıyor", target: nil)
     #expect(lines == [searching, searching, .thinking, .writing, .writing, nil])
     #expect(state.activeRunId == nil)
 }
@@ -86,7 +86,7 @@ private func daemonEvents() throws -> [NumberedRunEvent] {
 
 @Test func theStatusLineSaysTheOwnerHoldsTheBrowserUntilTheyHandItBack() throws {
     let events = [
-        NumberedRunEvent(seq: 0, event: .status(text: "Sayfayı açıyor")),
+        NumberedRunEvent(seq: 0, event: .status(text: "Sayfayı açıyor", target: "duunitori.fi")),
         NumberedRunEvent(seq: 1, event: .held),
         NumberedRunEvent(seq: 2, event: .released),
     ]
@@ -96,7 +96,7 @@ private func daemonEvents() throws -> [NumberedRunEvent] {
         state = try applying(state, event, runId: "r1")
         lines.append(state.status)
     }
-    #expect(lines == [.working("Sayfayı açıyor"), .heldByOwner, .thinking])
+    #expect(lines == [.working("Sayfayı açıyor", target: "duunitori.fi"), .heldByOwner, .thinking])
     #expect(state.activeRunId == "r1")
     #expect(state.messages[1].text == "")
 }
