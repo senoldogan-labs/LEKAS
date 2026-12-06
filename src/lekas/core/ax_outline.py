@@ -94,3 +94,12 @@ def outline_of(root: AXNode, max_lines: int) -> Outline:
         child_depth = depth + 1 if shown else depth
         stack.extend((child, (*path, index), child_depth) for index, child in reversed(list(enumerate(node.children))))
     return Outline(text="\n".join(lines), refs=refs, left_out=seen - len(lines))
+
+
+def ref_of(outline: Outline, role: str, label: str) -> str:
+    """The ref of the first element with ``role`` (``button``) and ``label`` in ``outline``; raises LookupError."""
+    wanted = f'] {role} "{label}"'
+    for line in outline.text.splitlines():
+        if line.strip().startswith("[e") and wanted in line:
+            return line.strip()[1:].split("]")[0]
+    raise LookupError(f"no {role} labelled {label!r} in the outline")

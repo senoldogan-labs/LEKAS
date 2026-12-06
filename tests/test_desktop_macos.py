@@ -9,9 +9,11 @@ from collections.abc import Iterator
 
 import pytest
 
+from lekas.core.ax_outline import ref_of
 from lekas.core.desktop import Window
-from lekas.desktop import capture, tools
+from lekas.desktop import tools
 from lekas.desktop.act import run_steps
+from lekas.desktop.apps import apple_script, open_in_background
 from lekas.desktop.session import DesktopSession
 
 pytestmark = pytest.mark.macos
@@ -23,20 +25,11 @@ def calculator() -> Iterator[Window]:
     """A Calculator window opened in the background for the test; refuses to touch one the owner already has open."""
     if calculator_running():
         pytest.fail("Calculator is already open: close it first, the test only drives a Calculator it opens itself")
-    subprocess.run(["/usr/bin/open", "-g", "-a", "Calculator"], check=True)
-    window = calculator_window()
+    window = open_in_background("com.apple.calculator")
     yield window
     os.kill(window.pid, signal.SIGTERM)
     while calculator_running():
         time.sleep(0.05)
-
-
-def calculator_window() -> Window:
-    for _ in range(200):
-        if found := [w for w in capture.windows() if w.app in ("Calculator", "Hesap Makinesi")]:
-            return found[0]
-        time.sleep(0.05)
-    pytest.fail("Calculator showed no window within 10 s")
 
 
 def calculator_running() -> bool:
@@ -67,14 +60,13 @@ def test_act_presses_types_and_reports_changes_without_moving_the_pointer(calcul
     session = DesktopSession()
     snapshot = tools.snapshot(session, tools.SnapshotInput(app="Calculator", max_lines=300)).content[0]
     assert isinstance(snapshot, tools.TextContent)
-    refs = {
-        line.split('"')[1]: line.strip()[1:].split("]")[0] for line in snapshot.text.splitlines() if "button" in line
-    }
+    assert session.last is not None
+    outline = session.last.outline
     steps = tools.ActInput.model_validate(
         {
             "steps": [
-                {"do": "press", "ref": refs[CLEAR]},
-                {"do": "press", "ref": refs["7"]},
+                {"do": "press", "ref": ref_of(outline, "button", CLEAR)},
+                {"do": "press", "ref": ref_of(outline, "button", "7")},
                 {"do": "type", "text": "+2"},
                 {"do": "keys", "chord": "return"},
             ]
@@ -85,3 +77,10 @@ def test_act_presses_types_and_reports_changes_without_moving_the_pointer(calcul
     assert "pointer" not in report  # every step went through Accessibility or key events to the app's pid
     assert '+ statictext = "\u200e7\u200e+\u200e2"' in report.split("3. type")[1]
     assert '+ statictext = "\u200e9"' in report.split("4. keys")[1]
+
+
+def test_apps_lists_calculator_and_apple_script_runs(calculator: Window) -> None:
+    listed = tools.apps(tools.AppsInput(do="list")).content[0]
+    assert isinstance(listed, tools.TextContent)
+    assert f"{calculator.app} (pid {calculator.pid})" in listed.text
+    assert apple_script("return 1 + 1", 10) == "2"
