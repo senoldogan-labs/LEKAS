@@ -1,0 +1,60 @@
+{
+  "sourceLanguage" : "tr",
+  "strings" : {
+    "Ayarlar" : {
+
+    },
+    "Başarısız" : {
+
+    },
+    "Bitti" : {
+
+    },
+    "Daha fazla" : {
+
+    },
+    "Durduruldu" : {
+
+    },
+    "Gönder" : {
+
+    },
+    "LEKAS isteği yanıtlamadı" : {
+
+    },
+    "LEKAS'a yaz" : {
+
+    },
+    "LEKAS'ın çalıştığı Mac. Bu Mac'te: %@" : {
+
+    },
+    "Mac adresi" : {
+
+    },
+    "Mac adresi geçersiz" : {
+
+    },
+    "Mac'e ulaşılamıyor" : {
+
+    },
+    "Ne yapalım?" : {
+
+    },
+    "Sohbet" : {
+
+    },
+    "Tamamlandı" : {
+
+    },
+    "Yarıda kaldı" : {
+
+    },
+    "Çalışmalar" : {
+
+    },
+    "Çalışıyor" : {
+
+    }
+  },
+  "version" : "1.0"
+}
