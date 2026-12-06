@@ -51,6 +51,12 @@ class RunHub:
             task.cancel()
         await asyncio.wait([task])
 
+    async def wait_ended(self, run_id: str) -> None:
+        """Return once the run is no longer running (at once when it is not running now)."""
+        task = self._tasks.get(run_id)
+        if task is not None:
+            await asyncio.wait([task])
+
     async def _drive(self, run_id: str, prompt: str) -> None:
         try:
             await self._pump(run_id, prompt)

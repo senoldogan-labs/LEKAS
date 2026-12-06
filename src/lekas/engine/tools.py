@@ -11,6 +11,7 @@ from pathlib import Path
 
 from claude_agent_sdk import create_sdk_mcp_server
 
+from lekas.browser.registry import RunBrowsers
 from lekas.browser.shared import RUN_LIMITS, RunBrowser, SharedChrome
 from lekas.browser.tools import browser_tools
 from lekas.core.runs import RunEvent
@@ -25,12 +26,13 @@ type OpenMemory = Callable[[], AbstractAsyncContextManager[MemoryBook]]  # opens
 
 
 def tool_runner(
-    chrome: SharedChrome, memory: OpenMemory, workdir: Path, model: str
+    chrome: SharedChrome, browsers: RunBrowsers, memory: OpenMemory, workdir: Path, model: str
 ) -> Callable[[str, str], AsyncIterator[RunEvent]]:
     """A runner whose runs have LEKAS's browser, computer-use and memory tools next to Claude Code's built-in ones."""
 
     async def run(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         browser = RunBrowser(chrome, RUN_LIMITS)
+        browsers.add(run_id, browser)
         try:
             async with memory() as book:
                 tools = [
@@ -43,6 +45,7 @@ def tool_runner(
                 async for event in run_prompt(prompt, engine_options(workdir, model, {SERVER: server}, names)):
                     yield event
         finally:
+            browsers.remove(run_id)
             await browser.close()
 
     return run

@@ -12,6 +12,7 @@ from playwright.async_api import BrowserContext, Playwright, async_playwright
 
 from lekas.browser.act import StepLimits
 from lekas.browser.chrome import launch_chrome
+from lekas.browser.screen import Screen
 from lekas.browser.session import BrowserSession, Limits
 
 RUN_LIMITS = Limits(
@@ -62,20 +63,24 @@ class SharedChrome:
 
 
 class RunBrowser:
-    """One run's browser session, made on the run's first browser call."""
+    """One run's browser session, made on the run's first browser call, and the live screen of its current tab."""
 
     def __init__(self, chrome: SharedChrome, limits: Limits) -> None:
         self._chrome = chrome
         self._limits = limits
         self._session: BrowserSession | None = None
+        self.screen = Screen()
 
     async def session(self) -> BrowserSession:
         """The run's session (a SessionSource for browser_tools)."""
         if self._session is None:
-            self._session = BrowserSession(await self._chrome.context(), self._limits)
+            session = BrowserSession(await self._chrome.context(), self._limits)
+            session.follow_current(self.screen.set_page)
+            self._session = session
         return self._session
 
     async def close(self) -> None:
-        """Close the tabs this run opened; Chrome stays up for the next run."""
+        """Close the tabs this run opened and end its screen; Chrome stays up for the next run."""
         if self._session is not None:
             await self._session.close()
+        await self.screen.close()
