@@ -6,24 +6,28 @@ rule below names the failure it answers; a change to this design updates this fi
 ## The path
 
 ```
-iPhone / Mac app ── HTTPS (Tailscale serve, tailnet only) ── 127.0.0.1:8780 lekasd
+iPhone / Mac app ── HTTPS (Tailscale serve, tailnet only) ── 127.0.0.1:8790 lekasd
 ```
 
 - **Tailscale carries the network:** WireGuard encryption, NAT traversal, a stable name
   (`<mac>.<tailnet>.ts.net`), a real TLS certificate through `tailscale serve`, and only the owner's devices on the
   tailnet. LEKAS adds no TLS, VPN or relay of its own.
 - **The daemon listens on 127.0.0.1 only.** It never binds 0.0.0.0 or the LAN address. `tailscale serve --bg
-  --https=8443 http://127.0.0.1:8780` exposes it to the tailnet alone. On the Mac, the app talks to 127.0.0.1
+  --https=8443 http://127.0.0.1:8790` exposes it to the tailnet alone. On the Mac, the app talks to 127.0.0.1
   directly.
 - **Every request carries a paired device's token** (docs: C8, `server/auth.py`), loopback included. Tailscale is the
   wall; the token is the door: local malware on the Mac, or a shared tailnet node, still cannot drive LEKAS.
-- **Port 8780.** Dot's daemon still holds 8765 during the overlap.
+- **Port 8790.** Dot's daemon still holds 8765 during the overlap, and another local service on the owner's Mac holds 8780. Tailscale serve offers HTTPS only on 443, 8443 and 10000; 443 is Dot's, so LEKAS uses 8443.
 
 ## Streams and cursors
 
 - **Run events** have a per-run, gap-free, increasing `seq` (store-assigned). `GET /runs/{id}/events?after=N`
   replays from the store, then follows live, without a gap or a duplicate at the seam. The SSE `id:` is the seq, so
   `Last-Event-ID` resumes too. The client keeps the last seq per open run and drops any event at or below it.
+- **Answer text is batched at the engine, before the store and the wire:** the first text of a turn goes out at once,
+  later adjacent pieces merge until 50 ms pass or 2 KB collect, and any other event (status, tool, limit, finished)
+  flushes the waiting text first. A fast model so costs a few rows and frames per second, not one per token, and `seq`
+  stays gap-free because it is assigned after batching.
 - **The run list** has its own cursor: every change to a run's summary (created, state, title) takes the next value
   of one global `revision`. `GET /changes?after=R` streams summaries changed after R. Global event ids are not used
   for ordering across runs: they are not meaningful between runs.

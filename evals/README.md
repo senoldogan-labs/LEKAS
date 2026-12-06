@@ -1,6 +1,6 @@
 # Live eval scenarios
 
-Run with `uv run lekasd eval --daemon http://127.0.0.1:8780 --scenarios evals/ [--tag browser] [--repeat 3] --out report.json [--baseline old.json]`.
+Run with `uv run lekasd eval --daemon http://127.0.0.1:8790 --scenarios evals/ [--tag browser] [--repeat 3] --out report.json [--baseline old.json]`.
 Exit code: 0 when every run passed every check and nothing regressed, 1 when a check failed or a scenario regressed
 against the baseline, 2 when the daemon is unreachable.
 

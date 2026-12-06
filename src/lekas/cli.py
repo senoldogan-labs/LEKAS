@@ -64,10 +64,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     serve_parser = commands.add_parser("serve", help="run the daemon")
     serve_parser.add_argument("--host", default="127.0.0.1")
-    serve_parser.add_argument("--port", type=int, default=8780)  # Dot still holds 8765
+    serve_parser.add_argument("--port", type=int, default=8790)  # Dot holds 8765, another local service 8780
     commands.add_parser("openapi", help="print the API contract")
     eval_parser = commands.add_parser("eval", help="run the live eval scenarios against a daemon")
-    eval_parser.add_argument("--daemon", default="http://127.0.0.1:8780")
+    eval_parser.add_argument("--daemon", default="http://127.0.0.1:8790")
     eval_parser.add_argument("--scenarios", type=Path, default=Path("evals"))
     eval_parser.add_argument("--tag", choices=get_args(Tag))
     eval_parser.add_argument("--repeat", type=int, default=1)
