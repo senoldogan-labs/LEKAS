@@ -11,7 +11,18 @@ struct LekasApp: App {
                     .containerBackground(Tokens.bgCanvas, for: .window)
                 #endif
         }
+        #if os(macOS)
+            Settings {
+                SettingsView().frame(width: 640)
+            }
+        #endif
     }
+}
+
+/// Where the daemon answers. On the Mac the app talks to the loopback port directly (docs/connectivity.md).
+enum DaemonAddress {
+    static let key = "daemonAddress"
+    static let standard = "http://127.0.0.1:8780"
 }
 
 /// Debug builds take `-appearance light|dark` so screenshots of both appearances need no change to system settings.
