@@ -110,7 +110,8 @@ def desktop_tools(session: DesktopSession) -> list[DesktopTool]:
             name="desktop_act",
             description="Do steps in the app of the last desktop_snapshot, by ref: press, set_value, type (text), keys "
             "(chord like cmd+s), click (screen point; moves the pointer). Each step reports what changed in the "
-            "window, with the new refs, so no new snapshot is needed to go on.",
+            "window, with the new refs, so no new snapshot is needed to go on. Example: "
+            '{"steps": [{"do": "press", "ref": "e13"}, {"do": "type", "text": "hello"}]}.',
             input_schema=ActInput.model_json_schema(),
             handler=_act,
         ),
