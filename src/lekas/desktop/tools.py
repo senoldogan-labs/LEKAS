@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
 from lekas.core.desktop import Rect, Window, picture_text
 from lekas.desktop import capture
+from lekas.desktop.session import DesktopSession, snapshot_text, take_snapshot
 
 type DesktopTool = SdkMcpTool[dict[str, JsonValue]]
 
@@ -47,6 +48,21 @@ class ScreenshotInput(BaseModel):
     max_edge: int = Field(default=1280, ge=200, le=2560, description="Longer image side in pixels.")
 
 
+class SnapshotInput(BaseModel):
+    """What desktop_snapshot takes."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    app: str | None = Field(default=None, description="App name. Default: the app of the frontmost window.")
+    max_lines: int = Field(default=300, ge=20, le=2000, description="Outline lines at most.")
+
+
+def snapshot(session: DesktopSession, request: SnapshotInput) -> ToolResult:
+    """The front window of an app as a compact outline with refs, kept in ``session`` for later steps."""
+    session.last = take_snapshot(request.app, request.max_lines)
+    return ToolResult(content=[TextContent(text=snapshot_text(session.last))])
+
+
 def screenshot(request: ScreenshotInput) -> ToolResult:
     """A screenshot as an MCP image plus one line that maps its pixels to screen points."""
     x, y, width, height = request.x, request.y, request.width, request.height
@@ -67,9 +83,22 @@ async def _screenshot(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
     return result.model_dump(mode="json")
 
 
-def desktop_tools() -> list[DesktopTool]:
-    """LEKAS's computer-use tools for the in-process MCP server."""
+def desktop_tools(session: DesktopSession) -> list[DesktopTool]:
+    """LEKAS's computer-use tools for the in-process MCP server; ``session`` is the run's own."""
+
+    async def _snapshot(arguments: dict[str, JsonValue]) -> dict[str, JsonValue]:
+        result = await asyncio.to_thread(snapshot, session, SnapshotInput.model_validate(arguments))
+        return result.model_dump(mode="json")
+
     return [
+        SdkMcpTool(
+            name="desktop_snapshot",
+            description="Read an app's front window through Accessibility as a compact outline: one line per element, "
+            "refs like [e3] on controls that steps can act on. Cheaper and more exact than a screenshot.",
+            input_schema=SnapshotInput.model_json_schema(),
+            handler=_snapshot,
+            annotations=ToolAnnotations(readOnlyHint=True),
+        ),
         SdkMcpTool(
             name="desktop_screenshot",
             description="Screenshot an app's front window (default: the frontmost app), also when covered, or a "
