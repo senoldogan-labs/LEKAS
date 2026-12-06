@@ -1,10 +1,12 @@
 """LEKAS's own tools for one run, served to the engine by an in-process MCP server named ``lekas``.
 
-Every run gets fresh tool state (its own browser tabs, its own desktop refs) over the one shared Chrome, and its tabs
-close when the run ends, however it ends.
+Every run gets fresh tool state (its own browser tabs, its own desktop refs, its memory book stamped with its run id)
+over the one shared Chrome, and everything it opened closes when the run ends, however it ends.
 """
 
+import time
 from collections.abc import AsyncIterator, Callable
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
 from claude_agent_sdk import create_sdk_mcp_server
@@ -15,21 +17,31 @@ from lekas.core.runs import RunEvent
 from lekas.desktop.session import DesktopSession
 from lekas.desktop.tools import desktop_tools
 from lekas.engine.claude import engine_options, run_prompt
+from lekas.memory.tools import MemoryBook, memory_tools
 
 SERVER = "lekas"
 
+type OpenMemory = Callable[[], AbstractAsyncContextManager[MemoryBook]]  # opens the memory store for one run
 
-def tool_runner(chrome: SharedChrome, workdir: Path, model: str) -> Callable[[str], AsyncIterator[RunEvent]]:
-    """A runner whose runs have LEKAS's browser and computer-use tools next to Claude Code's built-in ones."""
 
-    async def run(prompt: str) -> AsyncIterator[RunEvent]:
+def tool_runner(
+    chrome: SharedChrome, memory: OpenMemory, workdir: Path, model: str
+) -> Callable[[str, str], AsyncIterator[RunEvent]]:
+    """A runner whose runs have LEKAS's browser, computer-use and memory tools next to Claude Code's built-in ones."""
+
+    async def run(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         browser = RunBrowser(chrome, RUN_LIMITS)
-        tools = [*browser_tools(browser.session), *desktop_tools(DesktopSession())]
-        server = create_sdk_mcp_server(SERVER, tools=tools)
-        names = [f"mcp__{SERVER}__{tool.name}" for tool in tools]
         try:
-            async for event in run_prompt(prompt, engine_options(workdir, model, {SERVER: server}, names)):
-                yield event
+            async with memory() as book:
+                tools = [
+                    *browser_tools(browser.session),
+                    *desktop_tools(DesktopSession()),
+                    *memory_tools(book, run_id, time.time),
+                ]
+                server = create_sdk_mcp_server(SERVER, tools=tools)
+                names = [f"mcp__{SERVER}__{tool.name}" for tool in tools]
+                async for event in run_prompt(prompt, engine_options(workdir, model, {SERVER: server}, names)):
+                    yield event
         finally:
             await browser.close()
 

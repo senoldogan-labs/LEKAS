@@ -9,6 +9,7 @@ from fastapi import FastAPI
 
 from lekas.core.models import Health, health_of
 from lekas.server.hub import RunHub, Runner
+from lekas.server.memory_routes import memory_router
 from lekas.server.routes import Live, runs_router
 from lekas.store.runs import RunStore
 
@@ -30,4 +31,5 @@ def create_app(home: Path, runner: Runner) -> FastAPI:
         return health_of(version("lekas"))
 
     app.include_router(runs_router(live))
+    app.include_router(memory_router(home / "lekas.sqlite3"))
     return app

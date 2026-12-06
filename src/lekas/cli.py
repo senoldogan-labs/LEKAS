@@ -12,6 +12,7 @@ from lekas.browser.shared import SharedChrome
 from lekas.engine.tools import tool_runner
 from lekas.server.app import create_app
 from lekas.server.hub import Runner
+from lekas.store.memory import MemoryStore
 
 ENGINE_MODEL = "sonnet"
 
@@ -26,7 +27,12 @@ def lekas_home() -> Path:
 
 def engine_runner(home: Path) -> Runner:
     """The runner that sends each prompt to the engine with LEKAS's tools, working in the home's `work` folder."""
-    return tool_runner(SharedChrome(home / "browser" / "profile"), home / "work", ENGINE_MODEL)
+    database = home / "lekas.sqlite3"
+
+    def memory() -> MemoryStore:
+        return MemoryStore(database)
+
+    return tool_runner(SharedChrome(home / "browser" / "profile"), memory, home / "work", ENGINE_MODEL)
 
 
 def openapi_json() -> str:

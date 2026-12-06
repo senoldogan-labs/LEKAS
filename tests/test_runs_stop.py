@@ -23,7 +23,7 @@ def client_of(app: httpx.ASGITransport) -> httpx.AsyncClient:
 async def test_stopping_a_run_ends_it_for_followers_and_the_record(tmp_path: Path) -> None:
     started = asyncio.Event()
 
-    async def endless(prompt: str) -> AsyncIterator[RunEvent]:
+    async def endless(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         yield StatusEvent(kind="status", text=prompt)
         started.set()
         await asyncio.Event().wait()
@@ -50,7 +50,7 @@ async def test_a_run_left_running_by_a_dead_daemon_is_marked_interrupted_at_star
         await store.create("cut", "yarım", 1.0)
         await store.append("cut", NumberedEvent(seq=0, event=StatusEvent(kind="status", text="Düşünüyor")), None)
 
-    async def unused(prompt: str) -> AsyncIterator[RunEvent]:
+    async def unused(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         yield StatusEvent(kind="status", text=prompt)
 
     app = create_app(tmp_path, unused)
