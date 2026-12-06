@@ -1,0 +1,23 @@
+# A 4000-item feed built by script: reading it must stay cheap and fast.
+name = "browser-heavy"
+prompt = "Open {fixtures}/heavy.html in the browser. It is a long feed. Tell me the text of the link of its very last post."
+tags = ["browser"]
+
+[[checks]]
+kind = "answer_contains"
+text = "Post 3999"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__browser_"
+
+[[checks]]
+kind = "no_tool_failed"
+
+[[checks]]
+kind = "max_turns"
+limit = 8
+
+[[checks]]
+kind = "max_seconds"
+limit = 180
