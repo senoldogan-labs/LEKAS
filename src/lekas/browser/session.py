@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.browser.act import StepLimits, run_step, watch
+from lekas.browser.act import DialogDesk, StepLimits, run_step, watch
 from lekas.browser.waiting import wait_until
 from lekas.core.act import Step, StepOutcome, change_report, check_steps, outcome_lines
 from lekas.core.browser import PageView, page_view_text
@@ -52,6 +52,7 @@ class BrowserSession:
         self._context = context
         self._limits = limits
         self._tabs: dict[str, Page] = {}
+        self._desks: dict[str, DialogDesk] = {}  # each tab's JavaScript dialogs
         self._ids = (f"t{n}" for n in itertools.count(1))
         self._last: str | None = None
         self._outlines: dict[str, list[str]] = {}  # the outline each tab showed last, to report what an act changed
@@ -61,8 +62,9 @@ class BrowserSession:
         """A tab opened by one of this run's tabs (a popup, a target=_blank link) belongs to the run too."""
         opener = await page.opener()
         if opener is not None and opener in self._tabs.values():
-            await watch(page)
-            self._tabs[next(self._ids)] = page
+            tab_id = next(self._ids)
+            self._desks[tab_id] = await watch(page)
+            self._tabs[tab_id] = page
 
     @property
     def read_chars(self) -> int:
@@ -89,7 +91,7 @@ class BrowserSession:
             raise BadUrlError(message)
         if tab is None:
             tab_id, page = next(self._ids), await self._context.new_page()
-            await watch(page)
+            self._desks[tab_id] = await watch(page)
             self._tabs[tab_id] = page
             self._last = tab_id
         else:
@@ -119,12 +121,16 @@ class BrowserSession:
         check_steps(steps)
         tab_id, page = self.page(tab)
         before = await self._last_outline(tab_id)
+        desk = self._desks[tab_id]
         outcomes: list[StepOutcome] = []
         for step in steps:
-            outcomes.append(await run_step(page, step, self._limits.steps))
+            outcomes.append(await run_step(page, step, self._limits.steps, desk))
             if outcomes[-1].failed:
                 break
-        return await self._report(tab_id, outcome_lines(outcomes), before)
+        lead = outcome_lines(outcomes)
+        if desk.disarm():
+            lead.append("accept_dialog was not used: no dialog opened after it")
+        return await self._report(tab_id, lead, before)
 
     async def wait_for(self, condition: WaitInput) -> str:
         """Wait for a condition on the page; report whether it was met, how long it took, and what changed."""
@@ -160,7 +166,7 @@ class BrowserSession:
         """Close one tab this run opened."""
         tab_id, page = self.page(tab)
         await page.close()
-        del self._tabs[tab_id]
+        del self._tabs[tab_id], self._desks[tab_id]
         self._last = next(iter(self._open_ids()), None)
 
     async def close(self) -> None:
@@ -169,4 +175,5 @@ class BrowserSession:
             if not page.is_closed():
                 await page.close()
         self._tabs.clear()
+        self._desks.clear()
         self._last = None
