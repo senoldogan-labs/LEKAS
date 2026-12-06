@@ -77,10 +77,10 @@ def main() -> int:
     """Check the pull request named on the command line and report in the job summary."""
     repo, number = sys.argv[1], sys.argv[2]
     pr = PullRequest.model_validate_json(gh_json(["pr", "view", number, "--repo", repo, "--json", "title"]))
-    entries = TypeAdapter(list[FileEntry]).validate_json(
-        gh_json(["api", f"repos/{repo}/pulls/{number}/files", "--paginate", "--slurp", "--jq", "add"])
+    pages = TypeAdapter(list[list[FileEntry]]).validate_json(
+        gh_json(["api", f"repos/{repo}/pulls/{number}/files", "--paginate", "--slurp"])
     )
-    files = [ChangedFile(e.filename, e.additions, e.deletions) for e in entries]
+    files = [ChangedFile(e.filename, e.additions, e.deletions) for page in pages for e in page]
     open_prs = TypeAdapter(list[PullRequest]).validate_json(
         gh_json(["pr", "list", "--repo", repo, "--state", "open", "--json", "title", "--limit", "100"])
     )
