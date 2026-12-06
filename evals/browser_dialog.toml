@@ -1,0 +1,21 @@
+# A cookie dialog covers the page; the agent has to dismiss it before the shop button works. A click that bounces off
+# the dialog is a failed tool call by design, so this scenario does not check no_tool_failed.
+name = "browser-dialog"
+prompt = "Open {fixtures}/dialog.html in the browser, add the item to the cart and tell me what the cart says."
+tags = ["browser"]
+
+[[checks]]
+kind = "answer_contains"
+text = "1 item"
+
+[[checks]]
+kind = "tool_called"
+prefix = "mcp__lekas__browser_"
+
+[[checks]]
+kind = "max_turns"
+limit = 10
+
+[[checks]]
+kind = "max_seconds"
+limit = 150
