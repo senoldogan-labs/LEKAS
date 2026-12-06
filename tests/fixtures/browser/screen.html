@@ -1,0 +1,11 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Kırmızı</title>
+<style>body { margin: 0; height: 100vh; background: red; }</style></head>
+<body>
+<script>
+  // The page names its own colour and title in the query (?c=blue&t=Mavi); the test repaints it with paint().
+  const query = new URLSearchParams(location.search);
+  window.paint = (colour, title) => { document.body.style.background = colour; document.title = title; };
+  if (query.has("c")) window.paint(query.get("c"), query.get("t"));
+</script>
+</body></html>
