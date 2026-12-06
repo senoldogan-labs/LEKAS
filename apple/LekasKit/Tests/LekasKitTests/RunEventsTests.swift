@@ -1,4 +1,3 @@
-import Foundation
 import Testing
 
 @testable import LekasKit
@@ -60,10 +59,4 @@ let daemonStream = """
 @Test func aFrameWithoutASequenceNumberIsAnError() {
     let frame = ServerSentEvent(event: "delta", data: #"{"kind":"delta","text":"a"}"#, id: nil)
     #expect(throws: RunEventFrameError.self) { try numberedRunEvent(from: frame) }
-}
-
-@Test func runSummariesDecodeFromTheRestApi() throws {
-    let json = #"[{"run_id":"r1","prompt":"merhaba","started_at":1765000000.5,"state":"done"}]"#
-    let runs = try JSONDecoder().decode([RunSummary].self, from: Data(json.utf8))
-    #expect(runs == [RunSummary(runId: "r1", prompt: "merhaba", startedAt: 1_765_000_000.5, state: .done)])
 }

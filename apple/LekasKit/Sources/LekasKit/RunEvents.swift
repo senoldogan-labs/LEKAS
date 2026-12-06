@@ -9,15 +9,6 @@ public struct RunFinished: Equatable, Sendable, Decodable {
     public let costUsd: Double?
     public let sessionId: String
 
-    public init(ok: Bool, answer: String, turns: Int, durationMs: Int, costUsd: Double?, sessionId: String) {
-        self.ok = ok
-        self.answer = answer
-        self.turns = turns
-        self.durationMs = durationMs
-        self.costUsd = costUsd
-        self.sessionId = sessionId
-    }
-
     enum CodingKeys: String, CodingKey {
         case ok, answer, turns
         case durationMs = "duration_ms"
@@ -73,11 +64,6 @@ public enum RunEvent: Equatable, Sendable, Decodable {
 public struct NumberedRunEvent: Equatable, Sendable {
     public let seq: Int
     public let event: RunEvent
-
-    public init(seq: Int, event: RunEvent) {
-        self.seq = seq
-        self.event = event
-    }
 }
 
 /// A server-sent event that is not a well-formed run event.
@@ -102,41 +88,4 @@ public func numberedRunEvent(from frame: ServerSentEvent) throws -> NumberedRunE
         throw RunEventFrameError(reason: "\(error)", frame: frame)
     }
     return NumberedRunEvent(seq: seq, event: event)
-}
-
-/// The state of a run in the list of runs.
-public enum RunState: String, Equatable, Sendable, Decodable {
-    case running, done, failed
-}
-
-/// One run in `GET /runs` and `GET /runs/{id}`.
-public struct RunSummary: Equatable, Sendable, Decodable {
-    public let runId: String
-    public let prompt: String
-    public let startedAt: Double
-    public let state: RunState
-
-    enum CodingKeys: String, CodingKey {
-        case prompt, state
-        case runId = "run_id"
-        case startedAt = "started_at"
-    }
-}
-
-/// The body of `POST /runs`.
-public struct StartRun: Equatable, Sendable, Encodable {
-    public let prompt: String
-
-    public init(prompt: String) {
-        self.prompt = prompt
-    }
-}
-
-/// The answer of `POST /runs`.
-public struct RunStarted: Equatable, Sendable, Decodable {
-    public let runId: String
-
-    enum CodingKeys: String, CodingKey {
-        case runId = "run_id"
-    }
 }
