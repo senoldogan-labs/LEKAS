@@ -21,7 +21,8 @@ AX_ACTION_UNSUPPORTED = -25206
 POINT_TYPE, SIZE_TYPE = 1, 2  # kAXValueCGPointType, kAXValueCGSizeType
 HID_TAP = 0  # kCGHIDEventTap
 LEFT_DOWN, LEFT_UP = 1, 2  # kCGEventLeftMouseDown, kCGEventLeftMouseUp
-SETTLE_S = (0.05, 0.25)
+SETTLE_POLL_S = 0.015  # a snapshot of a small window takes ~7 ms
+SETTLE_MAX_S = 0.3
 
 
 def _ax(code: int, what: str) -> None:
@@ -115,13 +116,15 @@ def do_step(session: DesktopSession, pid: int, step: AnyStep) -> str:
 
 
 def settled(before: Snapshot) -> Snapshot:
-    """The window read again once the step's effect shows (or after the last settle wait)."""
+    """The window read again until the step's effect shows and holds for two reads in a row, or SETTLE_MAX_S."""
+    deadline = time.monotonic() + SETTLE_MAX_S
     after = before
-    for wait in SETTLE_S:
-        time.sleep(wait)
-        after = snapshot_of(before.window, before.max_lines)
-        if after.outline.text != before.outline.text:
-            break
+    while time.monotonic() < deadline:
+        time.sleep(SETTLE_POLL_S)
+        latest = snapshot_of(before.window, before.max_lines)
+        if latest.outline.text == after.outline.text != before.outline.text:
+            return latest
+        after = latest
     return after
 
 
