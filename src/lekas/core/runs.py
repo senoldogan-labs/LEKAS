@@ -66,7 +66,7 @@ RunEvent = Annotated[
     Field(discriminator="kind"),
 ]
 
-RunState = Literal["running", "done", "failed"]
+RunState = Literal["running", "done", "failed", "stopped", "interrupted"]
 
 
 class RunSummary(BaseModel):
@@ -92,6 +92,24 @@ def state_after(event: RunEvent) -> RunState | None:
     if isinstance(event, FinishedEvent):
         return "done" if event.ok else "failed"
     return None
+
+
+STOPPED_ANSWER = "Durduruldu"
+INTERRUPTED_ANSWER = "Daemon yeniden başladığı için çalışma yarıda kaldı"
+
+
+def stopped_event() -> FinishedEvent:
+    """The end of a run the owner stopped."""
+    return _cut_short(STOPPED_ANSWER)
+
+
+def interrupted_event() -> FinishedEvent:
+    """The end of a run that a daemon restart cut."""
+    return _cut_short(INTERRUPTED_ANSWER)
+
+
+def _cut_short(answer: str) -> FinishedEvent:
+    return FinishedEvent(kind="finished", ok=False, answer=answer, turns=0, duration_ms=0, cost_usd=None, session_id="")
 
 
 _STATUS_BY_TOOL: dict[str, str] = {

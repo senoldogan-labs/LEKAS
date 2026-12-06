@@ -1,4 +1,4 @@
-"""The run endpoints: start a run, list runs, read one, and follow its events as Server-Sent Events."""
+"""The run endpoints: start a run, list runs, read one, stop one, and follow its events as Server-Sent Events."""
 
 from dataclasses import dataclass
 
@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from lekas.core.runs import RunSummary
-from lekas.server.hub import RunHub
+from lekas.server.hub import NotRunning, RunHub
 from lekas.server.sse import sse_frame
 from lekas.store.runs import RunStore
 
@@ -62,6 +62,15 @@ def runs_router(live: Live) -> APIRouter:
         if summary is None:
             raise HTTPException(404, f"no run {run_id}")
         return summary
+
+    @router.post("/runs/{run_id}/stop", operation_id="stopRun")
+    async def stop_run(run_id: str) -> RunSummary:  # pyright: ignore[reportUnusedFunction] -- registered
+        await get_run(run_id)
+        try:
+            await live.running_hub().stop(run_id)
+        except NotRunning as error:
+            raise HTTPException(409, str(error)) from error
+        return await get_run(run_id)
 
     @router.get("/runs/{run_id}/events", operation_id="followRun", response_class=StreamingResponse)
     async def follow_run(run_id: str, after: int = -1) -> StreamingResponse:  # pyright: ignore[reportUnusedFunction] -- registered

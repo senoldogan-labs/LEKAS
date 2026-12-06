@@ -5,9 +5,12 @@ from types import TracebackType
 from typing import Self
 
 import aiosqlite
+import structlog
 from pydantic import TypeAdapter
 
-from lekas.core.runs import NumberedEvent, RunEvent, RunState, RunSummary
+from lekas.core.runs import NumberedEvent, RunEvent, RunState, RunSummary, interrupted_event
+
+log = structlog.stdlib.get_logger()
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
@@ -26,6 +29,8 @@ CREATE TABLE IF NOT EXISTS run_events (
 
 _EVENT = TypeAdapter[RunEvent](RunEvent)
 _EVENT_ROW = TypeAdapter(tuple[int, str])
+_ID_ROW = TypeAdapter(tuple[str])
+_SEQ_ROW = TypeAdapter(tuple[int])
 _SUMMARY_ROW = TypeAdapter(tuple[str, str, float, RunState])
 
 
@@ -41,12 +46,24 @@ class RunStore:
         await self._db.execute("PRAGMA journal_mode=WAL")
         await self._db.executescript(_SCHEMA)
         await self._db.commit()
+        await self._interrupt_running()
         return self
 
     async def __aexit__(
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
     ) -> None:
         await self._open().close()
+
+    async def _interrupt_running(self) -> None:
+        """Runs still `running` when the store opens belong to a daemon that is gone: record that it cut them."""
+        async with self._open().execute("SELECT run_id FROM runs WHERE state = 'running'") as cursor:
+            rows = await cursor.fetchall()
+        run_ids = [_ID_ROW.validate_python(tuple(row))[0] for row in rows]
+        for run_id in run_ids:
+            numbered = NumberedEvent(seq=await self.next_seq(run_id), event=interrupted_event())
+            await self.append(run_id, numbered, "interrupted")
+        if run_ids:
+            log.warning("runs_interrupted", count=len(run_ids))
 
     def _open(self) -> aiosqlite.Connection:
         if self._db is None:
@@ -68,6 +85,16 @@ class RunStore:
         if state is not None:
             await db.execute("UPDATE runs SET state = ? WHERE run_id = ?", (state, run_id))
         await db.commit()
+
+    async def next_seq(self, run_id: str) -> int:
+        """The place the next event of a run takes."""
+        query = "SELECT COALESCE(MAX(seq) + 1, 0) FROM run_events WHERE run_id = ?"
+        async with self._open().execute(query, (run_id,)) as cursor:
+            row = await cursor.fetchone()
+        if row is None:
+            message = f"no row from {query!r} for run {run_id}"
+            raise RuntimeError(message)
+        return _SEQ_ROW.validate_python(tuple(row))[0]
 
     async def events(self, run_id: str, after: int) -> list[NumberedEvent]:
         """A run's events with a place greater than `after`, in order."""

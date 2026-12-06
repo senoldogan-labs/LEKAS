@@ -7,12 +7,16 @@ from collections.abc import AsyncIterator, Callable
 
 import structlog
 
-from lekas.core.runs import FinishedEvent, NumberedEvent, RunEvent, state_after
+from lekas.core.runs import FinishedEvent, NumberedEvent, RunEvent, RunState, state_after, stopped_event
 from lekas.store.runs import RunStore
 
 Runner = Callable[[str], AsyncIterator[RunEvent]]
 
 log = structlog.stdlib.get_logger()
+
+
+class NotRunning(Exception):
+    """A run was asked to stop but it is not running (it ended, or there is no such run in this daemon)."""
 
 
 class RunHub:
@@ -22,6 +26,7 @@ class RunHub:
         self._store = store
         self._runner = runner
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._stopping: set[str] = set()
         self._followers: dict[str, list[asyncio.Queue[NumberedEvent]]] = {}
 
     async def start(self, prompt: str) -> str:
@@ -31,23 +36,59 @@ class RunHub:
         self._tasks[run_id] = asyncio.create_task(self._drive(run_id, prompt))
         return run_id
 
+    async def stop(self, run_id: str) -> None:
+        """Cancel a running run and return once its `stopped` end is recorded."""
+        task = self._tasks.get(run_id)
+        if task is None:
+            message = f"run {run_id} is not running"
+            raise NotRunning(message)
+        if run_id not in self._stopping:
+            self._stopping.add(run_id)
+            task.cancel()
+        await asyncio.wait([task])
+
     async def _drive(self, run_id: str, prompt: str) -> None:
-        seq = 0
         try:
-            async for event in self._runner(prompt):
-                await self._record(run_id, NumberedEvent(seq=seq, event=event))
-                seq += 1
-                if isinstance(event, FinishedEvent):
-                    return
-            await self._record(run_id, NumberedEvent(seq=seq, event=_failure("the engine stopped without a result")))
+            await self._pump(run_id, prompt)
+        except asyncio.CancelledError:
+            if run_id not in self._stopping:
+                raise  # the daemon is shutting down: the run stays `running` and the next start marks it interrupted
+            await self._end(run_id, stopped_event(), "stopped")  # we asked for this cancellation, so it ends here
         except Exception as error:
             log.exception("run_failed", run_id=run_id)
-            await self._record(run_id, NumberedEvent(seq=seq, event=_failure(f"{type(error).__name__}: {error}")))
+            await self._end(run_id, _failure(f"{type(error).__name__}: {error}"), "failed")
         finally:
             self._tasks.pop(run_id, None)
+            self._stopping.discard(run_id)
 
-    async def _record(self, run_id: str, numbered: NumberedEvent) -> None:
-        await self._store.append(run_id, numbered, state_after(numbered.event))
+    async def _pump(self, run_id: str, prompt: str) -> None:
+        seq = 0
+        async for event in self._runner(prompt):
+            await self._record_whole(run_id, NumberedEvent(seq=seq, event=event), state_after(event))
+            seq += 1
+            if isinstance(event, FinishedEvent):
+                return
+        await self._end(run_id, _failure("the engine stopped without a result"), "failed")
+
+    async def _end(self, run_id: str, event: FinishedEvent, state: RunState) -> None:
+        """Record the end of a run, unless it already ended (a stop that came as the run finished)."""
+        summary = await self._store.summary(run_id)
+        if summary is not None and summary.state != "running":
+            return
+        numbered = NumberedEvent(seq=await self._store.next_seq(run_id), event=event)
+        await self._record(run_id, numbered, state)
+
+    async def _record_whole(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
+        """Record an event even when a stop cancels the run meanwhile, so the store is never left half-written."""
+        write = asyncio.ensure_future(self._record(run_id, numbered, state))
+        try:
+            await asyncio.shield(write)
+        except asyncio.CancelledError:
+            await write
+            raise
+
+    async def _record(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
+        await self._store.append(run_id, numbered, state)
         for queue in self._followers.get(run_id, []):
             queue.put_nowait(numbered)
 
