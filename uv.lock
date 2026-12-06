@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy'",
@@ -549,6 +549,7 @@ dependencies = [
     { name = "aiosqlite" },
     { name = "claude-agent-sdk" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "playwright" },
     { name = "pydantic" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin'" },
@@ -563,7 +564,6 @@ dependencies = [
 dev = [
     { name = "anyio" },
     { name = "basedpyright" },
-    { name = "httpx" },
     { name = "import-linter" },
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -575,6 +575,7 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.22.1" },
     { name = "claude-agent-sdk", specifier = ">=0.2.190" },
     { name = "fastapi", specifier = ">=0.165.2" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "playwright", specifier = ">=1.65.3" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pyobjc-framework-applicationservices", marker = "sys_platform == 'darwin'", specifier = ">=13.1" },
@@ -589,7 +590,6 @@ requires-dist = [
 dev = [
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "basedpyright", specifier = ">=1.40.2" },
-    { name = "httpx", specifier = ">=0.29.0" },
     { name = "import-linter", specifier = ">=2.17" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-xdist", specifier = ">=3.8.0" },
