@@ -12,8 +12,12 @@ struct TurnView: View, Equatable {
             if !turn.answer.isEmpty {
                 AnswerView(blocks: turn.answer)
             }
-            if turn.end == nil {
-                Text("Çalışıyor").font(Typography.statusLine).foregroundStyle(Tokens.inkSecondary)
+            if let end = turn.end {
+                FinishedLine(end: end, steps: turn.tools.count)
+                if case .failed(let reason, _) = end { FailureNote(reason: reason) }
+            } else if turn.status != .writing {
+                // From send until the first text, and again while a tool runs (lead's decision on the slice).
+                StatusLine(status: turn.status ?? .thinking, startedAt: turn.startedAt)
             }
         }
     }
@@ -50,5 +54,25 @@ struct UserBubble: View {
         private static let padding = CGSize(width: 12, height: 8)
         private static let maxShare: CGFloat = 0.7
         private static let maxWidth: CGFloat = 520
+    #endif
+}
+
+/// Why a run failed, in the daemon's words, under the finished line.
+struct FailureNote: View {
+    let reason: String
+
+    var body: some View {
+        Text(verbatim: reason)
+            .font(Typography.answerBody)
+            .foregroundStyle(Tokens.inkPrimary)
+            .padding(Self.padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Tokens.bgRaised, in: .rect(cornerRadius: Tokens.Radius.card, style: .continuous))
+    }
+
+    #if os(iOS)
+        private static let padding: CGFloat = 16
+    #else
+        private static let padding: CGFloat = 14
     #endif
 }
