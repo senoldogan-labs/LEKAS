@@ -7,8 +7,18 @@ import pytest
 from pydantic import BaseModel
 
 from lekas.browser.session import BrowserSession
-from lekas.browser.tools import BrowserTool, browser_tools
+from lekas.browser.tools import BrowserTool, SessionSource, browser_tools
 from lekas.core.act import Step
+
+
+def given(session: BrowserSession) -> SessionSource:
+    """The source of an already started session."""
+
+    async def source() -> BrowserSession:
+        return session
+
+    return source
+
 
 pytestmark = pytest.mark.anyio
 
@@ -24,7 +34,7 @@ class Result(BaseModel):
 
 
 async def call(session: BrowserSession, name: str, args: dict[str, object]) -> Content:
-    tool: BrowserTool = next(t for t in browser_tools(session) if t.name == name)
+    tool: BrowserTool = next(t for t in browser_tools(given(session)) if t.name == name)
     return Result.model_validate(await tool.handler(args)).content[0]  # pyright: ignore[reportAny] -- SDK types it Any
 
 
