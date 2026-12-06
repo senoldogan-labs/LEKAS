@@ -7,13 +7,15 @@ in [tokens.json](tokens.json); a change to a value changes both files in the sam
 ## Principles
 
 1. Content is solid, controls float: Liquid Glass is the navigation frame, never the picture.
-2. Ink, not hue: the accent is the text colour; hue only means waiting, error, unread/selected/focus, or a data direction.
+2. Ink, not hue: the accent is the text colour, and so are selection, focus and unread; hue only means waiting,
+   error, or a data direction (plus strings in code).
 3. Result first: answers are plain text on the canvas; no bubble, avatar, label or timestamp per LEKAS message.
 4. One moving thing: while LEKAS works only the status line (face + shimmer) moves, at most 30 Hz.
 5. Every state is glyph + word + colour, so no state depends on colour alone.
 6. Stock SwiftUI first (split view, toolbar, Form, menus, sheets); style only what the system does not provide.
 
-Hard rules: no cream or off-white canvas, no italic accent words, no numbered section labels, no monospace outside
+Hard rules: warm paper and graphite neutrals only (the owner's Paper and Graphite scales, below; never a cool grey,
+never a stray hue), no italic accent words, no numbered section labels, no monospace outside
 code, no gradients (purple-blue or any), no emoji, no tinted glass, no glass on glass, no shadows on content. Every
 button LEKAS draws is a circle or a rounded rectangle (radius 12 iPhone / 7 Mac). The iPhone composer is a capsule
 because it is a text field (the system shape for floating inputs), not a button.
@@ -24,67 +26,108 @@ sRGB hex. Asset-catalogue colour sets with four appearances (Any, Dark, Any + Hi
 Swift access through one generated `enum Tokens`; no hex in views. Alpha tokens are `#RRGGBBAA`; the hex in
 brackets is the token composited on `bg.canvas` of the same appearance. IC = Increase Contrast.
 
+### Scales
+
+Every neutral comes from the owner's two warm scales, or from a mix of two adjacent steps of one scale (written
+`P100→200 30 %`: 30 % of the way from Paper-100 to Paper-200, per sRGB channel). No other grey exists in the app.
+
+| Step | 50 | 100 | 200 | 300 | 400 | 500 | 600 | 700 | 800 | 900 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Paper (canvas) | `#F3F1EC` | `#EDEBE6` | `#D9D7D2` | `#BFBDB9` | `#A3A19D` | `#888681` | `#6D6C67` | `#54524E` | `#3C3A36` | `#252420` |
+| Graphite (ink) | `#F8F7F4` | `#ECEBE8` | `#D9D7D4` | `#BFBDBB` | `#A3A19F` | `#878683` | `#6D6C69` | `#535250` | `#3B3A38` | `#1F1E1C` |
+
+Two extremes exist for Increase Contrast only: Graphite-950 `#141311` (Graphite-900 at half its linear light, so
+the same warm chromaticity) and Paper-25 `#FAF9F7` (P50→white 60 %).
+
+### Tokens
+
 | Token | Light | Dark | IC light | IC dark | Use |
 |---|---|---|---|---|---|
-| `bg.canvas` | `#FFFFFF` | `#0E0E0F` | `#FFFFFF` | `#000000` | Chat canvas, Mac detail column, sheet content |
-| `bg.raised` | `#F2F2F4` | `#1C1C1E` | `#E8E8EC` | `#242426` | User bubble, tool chip, cards, connection bar, Mac composer, hover |
-| `bg.elevated` | `#FFFFFF` | `#262628` | `#FFFFFF` | `#2C2C2E` | Inset-grouped cells, inspector, popover content |
-| `bg.grouped` | `#F2F2F4` | `#0E0E0F` | `#E8E8EC` | `#000000` | Form / list background behind grouped cells |
-| `bg.code` | `#F5F5F7` | `#151517` | `#EEEEF1` | `#1A1A1C` | Code blocks, inline code, table header row |
-| `ink.primary` | `#121214` | `#F5F5F7` | `#000000` | `#FFFFFF` | Body, titles, answers, every text on glass |
-| `ink.secondary` | `#5C5C62` | `#A8A8AE` | `#3F3F44` | `#C7C7CC` | Status line rest colour, meta, row detail, table header, done chips, placeholders |
-| `ink.disabled` | `#B4B4BA` | `#4A4A4F` | `#8E8E93` | `#6C6C70` | Disabled glyphs and fills only. Never text |
-| `hairline` | `#0000001A` [`#E5E5E5`] | `#FFFFFF1A` [`#272727`] | `#00000033` [`#CCCCCC`] | `#FFFFFF33` [`#333333`] | Dividers; chip (dark), card, code, bar borders |
-| `hairline.strong` | `#00000029` [`#D6D6D6`] | `#FFFFFF29` [`#353536`] | `#0000004D` [`#B2B2B2`] | `#FFFFFF4D` [`#4D4D4D`] | Table outline, focused Mac composer, editing field |
-| `accent` | `#121214` | `#F5F5F7` | `#000000` | `#FFFFFF` | Send/stop fill, toggles, `.borderedProminent`, links |
-| `onAccent` | `#FFFFFF` | `#0E0E0F` | `#FFFFFF` | `#000000` | Glyph or text on `accent` |
-| `signal.selection` | `#0A63CE` | `#4C97FF` | `#004FAA` | `#80B5FF` | Focus ring, text selection, unread dot (`AccentColor` asset) |
-| `signal.selectionFill` | `#0A63CE1F` [`#E1ECF9`] | `#4C97FF38` [`#1C2C44`] | `#004FAA2E` [`#D1DFF0`] | `#80B5FF4D` [`#27374D`] | Selected sidebar / list row; text on it stays ink |
-| `signal.waiting` | `#A35400` | `#FFB547` | `#7F4000` | `#FFCB7A` | Waiting for the owner: label, glyph, face dot |
-| `signal.error` | `#CC256A` | `#FF6188` | `#A8164F` | `#FF8AA6` | Failed: chip glyph, error label, failed-run dot |
-| `data.positive` | `#1E7B3C` | `#5AD486` | `#145C2C` | `#86E3A6` | Favourable number in a table, always with ▲/▼ |
-| `data.negative` | `#CC256A` | `#FF6188` | `#A8164F` | `#FF8AA6` | Unfavourable number, always with ▲/▼ (= `signal.error`) |
-| `code.text` | `#121214` | `#E6E6EA` | `#000000` | `#FFFFFF` | Code; keywords use it at weight 600 |
-| `code.string` | `#1E7B3C` | `#8FD19E` | `#145C2C` | `#B0E3BB` | Strings and numbers in code |
-| `code.comment` | `#5C5C62` | `#A8A8AE` | `#3F3F44` | `#C7C7CC` | Comments in code |
+| `bg.canvas` | `#F3F1EC` | `#1F1E1C` | `#F8F7F4` | `#141311` | Chat canvas, Mac detail column, sheet content |
+| `bg.raised` | `#E7E5E0` | `#292826` | `#E7E5E0` | `#2D2C2A` | User bubble, tool chip, cards, connection bar, Mac composer, hover |
+| `bg.elevated` | `#F8F7F4` | `#302F2D` | `#F8F7F4` | `#302F2D` | Inset-grouped cells, inspector, popover content |
+| `bg.grouped` | `#EDEBE6` | `#1F1E1C` | `#E7E5E0` | `#141311` | Form / list background behind grouped cells |
+| `bg.code` | `#EDEBE6` | `#232220` | `#EDEBE6` | `#1F1E1C` | Code blocks, inline code, table header row |
+| `ink.primary` | `#1F1E1C` | `#F3F1EC` | `#141311` | `#FAF9F7` | Body, titles, answers, every text on glass, unread dot |
+| `ink.secondary` | `#605F5C` | `#A3A19F` | `#3B3A38` | `#D9D7D4` | Status line rest colour, meta, row detail, table header, done chips, placeholders |
+| `ink.disabled` | `#A3A19F` | `#535250` | `#878683` | `#6D6C69` | Disabled glyphs and fills only. Never text |
+| `hairline` | `#1F1E1C1A` [`#DDDBD7`] | `#F3F1EC1A` [`#353431`] | `#1F1E1C33` [`#CDCCC9`] | `#F3F1EC33` [`#413F3D`] | Dividers; chip (dark), card, code, bar borders |
+| `hairline.strong` | `#1F1E1C29` [`#D1CFCB`] | `#F3F1EC29` [`#41403D`] | `#1F1E1C4D` [`#B6B5B3`] | `#F3F1EC4D` [`#575653`] | Table outline, focused Mac composer, editing field |
+| `accent` | `#1F1E1C` | `#F3F1EC` | `#141311` | `#FAF9F7` | Send/stop fill, toggles, `.borderedProminent`, links, focus ring, text selection (`AccentColor` asset) |
+| `onAccent` | `#F3F1EC` | `#1F1E1C` | `#F8F7F4` | `#141311` | Glyph or text on `accent` |
+| `signal.selectionFill` | `#1F1E1C1A` [`#DDDBD7`] | `#F3F1EC1A` [`#353431`] | `#1F1E1C29` [`#D5D4D1`] | `#F3F1EC33` [`#413F3D`] | Selected sidebar / list row; text on it stays ink |
+| `signal.waiting` | `#A05200` | `#FFB547` | `#7F4000` | `#FFCB7A` | Waiting for the owner: label, glyph, face dot |
+| `signal.error` | `#C12264` | `#FF6188` | `#A8164F` | `#FF8AA6` | Failed: chip glyph, error label, failed-run dot |
+| `data.positive` | `#1C7639` | `#5AD486` | `#145C2C` | `#86E3A6` | Favourable number in a table, always with ▲/▼ |
+| `data.negative` | `#C12264` | `#FF6188` | `#A8164F` | `#FF8AA6` | Unfavourable number, always with ▲/▼ (= `signal.error`) |
+| `code.text` | `#1F1E1C` | `#EDEBE6` | `#141311` | `#FAF9F7` | Code; keywords use it at weight 600 |
+| `code.string` | `#1C7639` | `#8FD19E` | `#145C2C` | `#B0E3BB` | Strings and numbers in code |
+| `code.comment` | `#605F5C` | `#A3A19F` | `#3B3A38` | `#D9D7D4` | Comments in code |
 
+Where each neutral comes from (light / dark / IC light / IC dark):
+
+| Token | Source |
+|---|---|
+| `bg.canvas` | P50 / G900 / G50 / G950 |
+| `bg.raised` | P100→200 30 % / G900→800 35 % / P100→200 30 % / G900→800 50 % |
+| `bg.elevated` | G50 / G900→800 60 % / G50 / G900→800 60 % |
+| `bg.grouped` | P100 / G900 / P100→200 30 % / G950 |
+| `bg.code` | P100 / G900→800 15 % / P100 / G900 |
+| `ink.primary`, `accent`, `code.text` | G900 / P50 (code.text P100) / G950 / P25 |
+| `ink.secondary`, `code.comment` | G600→700 50 % / G400 / G800 / G200 |
+| `ink.disabled` | G400 / G700 / G500 / G600 |
+| `onAccent` | = `bg.canvas` |
+| `hairline`, `hairline.strong`, `signal.selectionFill` | `ink.primary` (light G900, dark P50) at 10 % / 16 % / 10 %; IC 20 % / 30 % / 16 % light, 20 % / 30 % / 20 % dark |
+
+- Light is warm paper with graphite ink, dark is graphite with paper ink; the two scales are the only neutrals.
+  Inset-grouped screens follow iOS: `bg.elevated` cells (Graphite-50) on a `bg.grouped` (Paper-100) background,
+  1.11:1 apart.
 - Three ink levels: `primary`, `secondary`, `disabled` (non-text). The old tertiary level is gone: a third text level is
-  made with size and weight (caption vs subheadline), never with a lighter grey. Primary/secondary step: 2.82 light,
-  2.17 dark.
-- Neutrals are R = G, B + 2 at most. There is no success UI colour: a finished step is a grey `checkmark`.
-- `AccentColor` = `signal.selection` (system-owned focus, selection, Mac list selection). Our prominent controls set
-  `.tint(Tokens.accent)` (ink) explicitly.
+  made with size and weight (caption vs subheadline), never with a lighter grey. Primary/secondary step: 2.61 light,
+  2.28 dark.
+- Neutrals are warm: R ≥ G ≥ B, never a cool grey. There is no success UI colour: a finished step is a grey
+  `checkmark`.
+- Four hues and no more: waiting amber, error raspberry (also `data.negative`), `data.positive` green and
+  `code.string` green. No blue anywhere: selection, focus and unread are ink.
+- `AccentColor` = `accent` (ink): the system draws the focus ring, text selection and caret, and Mac list selection
+  from it. Our prominent controls also set `.tint(Tokens.accent)` explicitly.
 - No fill tokens for waiting or error: cards and blocks stay `bg.raised`; hue sits only on the label, glyph and dot.
 
 ### Contrast (WCAG 2.x, computed by script from the table above; alpha composited on the stated surface)
 
-Text tokens on the surfaces they sit on. `selRow` = `signal.selectionFill` over `bg.canvas`.
+Text tokens on the surfaces they sit on. `selRow` = `signal.selectionFill` over `bg.canvas`. Bold = below 4.5, used
+only as non-text there (dots and glyphs, ≥ 3:1).
 
 | Text | canvas L / D | raised L / D | code L / D | elevated L / D | selRow L / D |
 |---|---|---|---|---|---|
-| `ink.primary` | 18.71 / 17.72 | 16.74 / 15.63 | 17.18 / 16.75 | 18.71 / 13.87 | 15.65 / 12.92 |
-| `ink.secondary` | 6.64 / 8.16 | 5.94 / 7.19 | 6.10 / 7.71 | 6.64 / 6.39 | 5.56 / 5.95 |
-| `signal.selection` | 5.69 / 6.60 | 5.09 / 5.82 | 5.23 / 6.23 | 5.69 / 5.16 | 4.76 / 4.81 |
-| `signal.waiting` | 5.49 / 10.98 | 4.91 / 9.68 | 5.04 / 10.38 | 5.49 / 8.60 | 4.59 / 8.01 |
-| `signal.error` | 5.20 / 6.72 | 4.65 / 5.93 | 4.77 / 6.35 | 5.20 / 5.26 | **4.35** / 4.90 |
-| `data.positive` | 5.31 / 10.29 | 4.75 / 9.07 | 4.88 / 9.72 | 5.31 / 8.05 | **4.44** / 7.50 |
-| `code.string` | 5.31 / 10.83 | 4.75 / 9.55 | 4.88 / 10.23 | — | — |
+| `ink.primary` | 14.76 / 14.76 | 13.23 / 13.05 | 13.98 / 14.08 | 15.55 / 11.85 | 12.05 / 11.03 |
+| `ink.secondary` | 5.66 / 6.47 | 5.07 / 5.72 | 5.36 / 6.17 | 5.96 / 5.19 | 4.62 / 4.83 |
+| `signal.waiting` | 5.03 / 9.48 | 4.51 / 8.38 | 4.76 / 9.05 | 5.30 / 7.61 | **4.10** / 7.09 |
+| `signal.error` | 5.06 / 5.80 | 4.53 / 5.13 | 4.79 / 5.54 | 5.33 / 4.66 | **4.13** / **4.34** |
+| `data.positive` | 5.03 / 8.88 | 4.51 / 7.85 | 4.76 / 8.47 | 5.30 / 7.13 | **4.11** / 6.64 |
+| `code.string` | 5.03 / 9.35 | 4.51 / 8.26 | 4.76 / 8.92 | — | — |
 
-Increase Contrast, same pairs (light / dark): `ink.primary` on canvas 21.00 / 21.00, on raised 17.19 / 15.49;
-`ink.secondary` on canvas 10.47 / 12.47, on raised 8.57 / 9.20, on elevated 10.47 / 8.28; `signal.error` on raised
-5.94 / 6.96; `signal.waiting` on raised 6.52 / 10.39; `signal.selection` on selRow 5.75 / 5.73.
+Increase Contrast, same pairs (light / dark): `ink.primary` on canvas 17.33 / 17.65, on raised 14.75 / 13.26, on
+elevated 17.33 / 12.71; `ink.secondary` on canvas 10.61 / 12.93, on raised 9.03 / 9.71, on elevated 10.61 / 9.31, on
+selRow 7.67 / 7.30; `signal.error` on raised 5.77 / 6.27; `signal.waiting` on raised 6.33 / 9.35; `data.positive` on
+raised 6.42 / 9.00.
 
-Other measured pairs: `onAccent` on `accent` 18.71 / 17.72. `ink.disabled` on canvas 2.06 / 2.19 (never text).
-`bg.raised` on canvas 1.12 light / **1.13** dark, so dark chips need their hairline. `bg.code` on canvas 1.09 / 1.06.
-Hairline on canvas 1.26 / 1.29 (decorative); `hairline.strong` 1.45 / 1.57.
+Other measured pairs: `onAccent` on `accent` 14.76 / 14.76 (IC 17.33 / 17.65). `ink.disabled` on canvas 2.28 / 2.13
+(never text; `onAccent` on the disabled send fill is the same 2.28 / 2.13). `bg.raised` on canvas 1.12 / 1.13, so
+dark chips need their hairline. `bg.code` on canvas 1.06 / 1.05. `bg.elevated` on `bg.grouped` 1.11 / 1.25. selRow on
+canvas 1.23 / 1.34. Hairline on canvas 1.22 / 1.34 (decorative); `hairline.strong` 1.38 / 1.61.
 
 Rules from the numbers:
-- Every text pair used is ≥ 4.5:1. Thin margins (error on raised 4.65, waiting on raised 4.91, data on raised 4.75)
-  are guarded by a snapshot test that recomputes contrast from the asset catalogue for all four appearances.
-- On a selected row (`selRow`) text is ink only; state shows as a 6 pt dot or glyph (non-text, ≥ 3:1: min 4.35).
+- Every text pair used is ≥ 4.5:1. The light hues sit at 4.51-4.53 on `bg.raised` (waiting, data, error): that is
+  why they are a shade darker than their first values (`#A35400`, `#1E7B3C`, `#CC256A`, same hue, scaled in linear
+  light by 0.96 / 0.92 / 0.885, the least that passes). A snapshot test recomputes contrast from the asset catalogue
+  for all four appearances and fails below 4.5.
+- On a selected row (`selRow`) text is ink only (`ink.secondary` 4.62 / 4.83 is the floor, which is why the fill is
+  10 %); state shows as a 6 pt dot or glyph (non-text, ≥ 3:1: min 4.10).
 - Colour-blind check (CIE76 ΔE after Machado-2009, normal / deuteranopia / protanopia / tritanopia): waiting vs error
-  light 63 / 43 / 59 / 28, dark 72 / 49 / 70 / 39. `data.positive` vs `data.negative` light 110 / **15** / 46 / 109,
-  dark 117 / **10** / 45 / 116: the ▲/▼ glyph is what carries data direction, which is why it is mandatory.
+  light 61 / 42 / 58 / 25, dark 72 / 49 / 70 / 39. Unread (ink) vs error dot light 72 / 37 / 27 / 82, vs waiting
+  67 / 62 / 53 / 59. `data.positive` vs `data.negative` light 107 / **14** / 45 / 105, dark 117 / **10** / 45 / 116:
+  the ▲/▼ glyph is what carries data direction, which is why it is mandatory.
 
 ### State redundancy (mandatory everywhere)
 
@@ -95,7 +138,7 @@ Rules from the numbers:
 | Waiting for the owner | `hand.raised.fill` | `Seni bekliyor`, `Ödeme onayı` | `signal.waiting` |
 | Failed | `exclamationmark.triangle.fill` | `Başarısız`, reason | `signal.error` |
 | Stopped by the owner | `stop.circle` | `Durduruldu` | `ink.secondary` |
-| Unread | 6 pt dot | title in Medium weight | `signal.selection` |
+| Unread | 6 pt dot | title in Medium weight | `ink.primary` |
 | Queued offline | `clock` | `Gönderilecek` | `ink.secondary` |
 | Data direction | `arrowtriangle.up.fill` / `arrowtriangle.down.fill` | sign on the number | `data.positive` / `data.negative`; `ink.secondary` when LEKAS makes no judgement |
 
@@ -235,16 +278,23 @@ button only while scrolled up); on Mac sidebar, one toolbar group, jump button.
 - Variant `.regular` only (`.clear` is for media backgrounds; LEKAS has none). Tint: none, anywhere.
   `.interactive()` only on the jump button (via `.glass`); the composer is a text container, not a button.
 - Legibility: only `ink.primary` text and glyphs (and `onAccent` inside a solid accent circle) on glass. Worst case
-  modelled as a 72 % veil (white light / `#1C1C1E` dark) over the worst content: `ink.primary` 9.43 light, 6.13
-  dark; `ink.secondary` 3.35 / 2.82, so secondary is banned on glass. One exception: the composer placeholder
-  (`ink.secondary`), because the bottom scroll-edge effect fades content to the canvas behind it (7.50 dark, 6.64
-  light over canvas).
+  modelled as a 72 % veil of untinted system glass (white light / `#1C1C1E` dark) over the worst content:
+  `ink.primary` 8.40 light, 5.92 dark; `ink.secondary` 3.22 / 2.59, so secondary is banned on glass. One exception:
+  the composer placeholder (`ink.secondary`), because the bottom scroll-edge effect fades content to the canvas
+  behind it (5.66 light, 6.47 dark over canvas).
+- Paper through glass: the glass stays untinted system glass; the warmth comes only from what it samples. A bar
+  over the bare canvas reads as a lighter, near-neutral paper (light `#FCFBFA`, the veil over Paper-50) or a deep
+  graphite (dark `#1D1D1D`), with `ink.primary` at 16.12 / 14.93; content scrolling under it shows through as usual.
+  Never tint glass to make it look warmer.
 - Scroll edges: iPhone `.scrollEdgeEffectStyle(.soft, for: .top)` and `.soft` for `.bottom`; Mac `.hard` top,
   `.soft` bottom.
 - Mac: the chat column never runs under the sidebar; no `backgroundExtensionEffect()` behind the chat, so the sidebar
   glass samples only the window background.
-- Reduce Transparency and the iOS 27 glass slider: the system renders glass opaque/frosted on its own. LEKAS draws
-  no fallback fill of its own; the token pairs above already hold on the opaque system material.
+- Reduce Transparency (`accessibilityReduceTransparency`) and the iOS 27 glass slider: system bars and sheets go
+  opaque on their own. Our two glass shapes (iPhone composer, jump button) become solid `bg.raised` + `hairline`,
+  the same as the Mac composer: light `#E7E5E0`, dark `#292826` (`ink.primary` 13.23 / 13.05, placeholder
+  `ink.secondary` 5.07 / 5.72). Paper-100 / Graphite-800 was the first choice, but `ink.secondary` on Graphite-800
+  is 4.41, below 4.5.
 - Cost: no glass inside the `ScrollView`; no glass shape resizes per token (the composer changes height only on a
   line break the owner types); toolbar subtitle text changes only on status changes.
 
