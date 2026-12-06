@@ -7,8 +7,15 @@ license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.13"
 dependencies = [
+    "aiosqlite>=0.22.1",
+    "claude-agent-sdk>=0.2.190",
     "fastapi>=0.165.2",
+    "playwright>=1.65.3",
     "pydantic>=2.14.4",
+    "pyobjc-framework-applicationservices>=13.1 ; sys_platform == 'darwin'",
+    "pyobjc-framework-cocoa>=13.1 ; sys_platform == 'darwin'",
+    "pyobjc-framework-quartz>=13.1 ; sys_platform == 'darwin'",
+    "pyobjc-framework-screencapturekit>=13.1 ; sys_platform == 'darwin'",
     "structlog>=26.1.0",
     "uvicorn>=0.55.0",
 ]
@@ -68,6 +75,7 @@ layers = ["lekas.cli", "lekas.server", "lekas.core"]
 
 [dependency-groups]
 dev = [
+    "anyio>=4.16.0",
     "basedpyright>=1.40.2",
     "httpx>=0.29.0",
     "import-linter>=2.17",
