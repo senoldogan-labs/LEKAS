@@ -47,15 +47,6 @@ let daemonStream = """
     #expect(try numberedRunEvent(from: frame) == NumberedRunEvent(seq: 9, event: .limit(resetsAt: nil)))
 }
 
-@Test func anUnknownKindIsAnErrorThatShowsTheFrame() {
-    let frame = ServerSentEvent(event: "vote", data: #"{"kind":"vote"}"#, id: "2")
-    #expect {
-        try numberedRunEvent(from: frame)
-    } throws: { error in
-        String(describing: error).contains(#"data={"kind":"vote"}"#)
-    }
-}
-
 @Test func aFrameWithoutASequenceNumberIsAnError() {
     let frame = ServerSentEvent(event: "delta", data: #"{"kind":"delta","text":"a"}"#, id: nil)
     #expect(throws: RunEventFrameError.self) { try numberedRunEvent(from: frame) }
@@ -86,4 +77,22 @@ let daemonStream = """
     let dropped = ServerSentEvent(event: "steer_dropped", data: #"{"kind":"steer_dropped","text":"Bir de Kemi"}"#, id: "12")
     #expect(try numberedRunEvent(from: taken) == NumberedRunEvent(seq: 9, event: .steered(text: "Sadece Oulu")))
     #expect(try numberedRunEvent(from: dropped) == NumberedRunEvent(seq: 12, event: .steerDropped(text: "Bir de Kemi")))
+}
+
+@Test func aKindThisBuildDoesNotKnowKeepsItsPlaceAndChangesNothing() throws {
+    var parser = ServerSentEventParser()
+    let frames = parser.feed("id: 0\nevent: delta\ndata: {\"kind\":\"delta\",\"text\":\"Merhaba\"}\n\nid: 1\nevent: thinking_v9\ndata: {\"kind\":\"thinking_v9\",\"text\":\"…\"}\n\n")
+    let events = try frames.map(numberedRunEvent(from:))
+    #expect(events[1] == NumberedRunEvent(seq: 1, event: .unknown(kind: "thinking_v9")))
+    var state = asking(.empty, prompt: "Selam", runId: "r1")
+    for event in events {
+        guard case .applied(let next) = try applying(state, event, runId: "r1") else {
+            Issue.record("event \(event.seq) was not applied")
+            return
+        }
+        state = next
+    }
+    #expect(state.messages[1].text == "Merhaba")
+    #expect(state.messages[1].lastSeq == 1)
+    #expect(state.status == .writing)
 }

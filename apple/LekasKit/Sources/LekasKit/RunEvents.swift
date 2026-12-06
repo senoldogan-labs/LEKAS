@@ -40,6 +40,9 @@ public enum RunEvent: Equatable, Sendable, Decodable {
     /// A message the owner sent that the run ended before taking in.
     case steerDropped(text: String)
     case finished(RunFinished)
+    /// A kind this build does not know yet (the daemon is newer). It keeps its place in the run, so the seq still
+    /// advances and a follower never stalls on it, and changes nothing else; the app logs it.
+    case unknown(kind: String)
 
     enum CodingKeys: String, CodingKey {
         case kind, text, target, tool, summary, ok
@@ -69,9 +72,7 @@ public enum RunEvent: Equatable, Sendable, Decodable {
         case "steered": self = .steered(text: try fields.decode(String.self, forKey: .text))
         case "steer_dropped": self = .steerDropped(text: try fields.decode(String.self, forKey: .text))
         case "finished": self = .finished(try RunFinished(from: decoder))
-        default:
-            throw DecodingError.dataCorruptedError(
-                forKey: .kind, in: fields, debugDescription: "unknown run event kind \(kind)")
+        default: self = .unknown(kind: kind)
         }
     }
 }

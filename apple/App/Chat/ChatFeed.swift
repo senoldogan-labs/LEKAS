@@ -70,6 +70,10 @@ actor ChatFeed {
             arrived[runId, default: 0] += text.count
         case .finished(let finished):
             finishing[runId] = Finishing(event: finished, streamed: before?.text ?? "", since: .now)
+        case .unknown(let kind):
+            Self.log.warning(
+                "skipped a run event kind this build does not know: run=\(runId, privacy: .public) seq=\(numbered.seq) kind=\(kind, privacy: .public)"
+            )
         default:
             break
         }
