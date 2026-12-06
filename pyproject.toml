@@ -79,7 +79,7 @@ forbidden_modules = [
 [[tool.importlinter.contracts]]
 name = "layers: cli over server over engine and store over the tools over core"
 type = "layers"
-layers = ["lekas.cli", "lekas.server", "lekas.engine | lekas.store", "lekas.browser | lekas.desktop", "lekas.core"]
+layers = ["lekas.cli", "lekas.server", "lekas.engine | lekas.store", "lekas.browser | lekas.desktop | (lekas.memory) | (lekas.schedules) | (lekas.service)", "lekas.core"]
 
 [dependency-groups]
 dev = [
