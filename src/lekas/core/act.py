@@ -14,6 +14,14 @@ type Action = Literal["click", "fill", "type", "press", "select", "check", "unch
 _NEEDS_REF: frozenset[str] = frozenset({"click", "fill", "type", "select", "check", "uncheck", "upload"})
 _NEEDS_TEXT: frozenset[str] = frozenset({"fill", "type", "press", "select"})
 _MAX_DIFF_LINES = 60
+# What Playwright's call log says about one click attempt that could not go through; the last one says why it timed out.
+_COVERED = "intercepts pointer events"
+_OTHER_BLOCKS: tuple[str, ...] = (
+    "element is not visible",
+    "element is not enabled",
+    "element is not stable",
+    "element is outside of the viewport",
+)
 
 
 class Step(BaseModel):
@@ -64,6 +72,22 @@ def check_steps(steps: list[Step]) -> None:
         if step.do == "upload" and not step.files:
             message = f"step {index} (upload) needs files: absolute paths"
             raise StepError(message)
+
+
+def blocked_by_cover(call_log: str) -> bool:
+    """Whether a timed-out click was last stopped by another element on top of its target, not by anything else."""
+    last_cover = call_log.rfind(_COVERED)
+    return last_cover != -1 and last_cover > max(call_log.rfind(other) for other in _OTHER_BLOCKS)
+
+
+def action_done(call_log: str) -> bool:
+    """Whether a timed-out click, check or uncheck had already acted and was waiting for the navigation it started."""
+    return " action done" in call_log
+
+
+def covered_note(cover: str) -> str:
+    """The failure of a click on a covered element; ``cover`` is the covering element's outline line."""
+    return f"covered by {cover}; act on it first"
 
 
 def outline_diff(before: list[str], after: list[str]) -> tuple[list[str], list[str]]:

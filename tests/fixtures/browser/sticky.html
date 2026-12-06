@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Long page</title>
+<style>
+  body { margin: 0; height: 4000px; }
+  header { position: fixed; top: 0; left: 0; right: 0; height: 80px; background: white; }
+  #buy { position: absolute; top: 2040px; }
+</style></head>
+<body>
+<header>Sticky header</header>
+<button id="buy" onclick="document.getElementById('bought').textContent = 'Bought'">Buy now</button>
+<p id="bought" style="position: absolute; top: 2100px">Not bought</p>
+<script>scrollTo(0, 2000);</script>
+</body></html>

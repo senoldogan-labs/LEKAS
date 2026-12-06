@@ -3,15 +3,21 @@
 A click is judged by the page itself: a counter of DOM mutations and input/change/submit events, read before and
 after the click in one round trip each, plus the URL and the number of open tabs. A click after which none of these
 moved within ``settle_ms`` is reported as "nothing changed" instead of "ok".
+
+A click, check or uncheck that a dialog covers (a cookie banner) is not retried for the whole action timeout: if
+Playwright's first ``_COVER_MS`` show the target still covered by a dialog, the step fails naming it. Other covers (a
+spinner, a toast) are waited out like any slowness.
 """
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Locator, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
-from lekas.core.act import Step, StepOutcome
+from lekas.core.act import Step, StepOutcome, action_done, blocked_by_cover, covered_note
+from lekas.core.outline import outline_lines, parse_snapshot
 
 # Installs the change counter once per document and returns its value.
 _COUNT = """() => {
@@ -38,9 +44,45 @@ _SETTLE = """async ([start, limit]) => {
   return seen;
 }"""
 
+# Playwright's words when a navigation replaced the document a script ran in, possibly before `page.url` shows it.
+_NAVIGATED = "Execution context was destroyed"
+
+# How long a click, check or uncheck may find its target covered before the step looks at what covers it. Playwright
+# retries the hit test several times in this time, so a sticky header it scrolls out from under does not fail it.
+_COVER_MS = 250.0
+
+# A cover is a dialog when it fills at least this share of the viewport and is fixed or sticky, or when it is a dialog
+# by markup. Smaller covers (a spinner over one card, a toast) are waited out like any other slowness.
+_MOST_OF_VIEW = 0.5
+
+# Marks the element that covers the target, so that its outline line can be asked for; removed right after.
+_MARK = "data-lekas-cover"
+
+# Marks the dialog on top of the middle of the element and returns true; false when what covers it is not a dialog.
+_MARK_DIALOG = f"""(target) => {{
+  const box = target.getBoundingClientRect();
+  const hit = target.getRootNode().elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  if (hit === null || target.contains(hit)) return false;
+  let found = hit.closest("dialog, [role=dialog], [role=alertdialog], [aria-modal=true]");
+  for (let e = hit; found === null && e !== null; e = e.parentElement) {{
+    const r = e.getBoundingClientRect();
+    const seen = Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0))
+      * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0));
+    const pinned = ["fixed", "sticky"].includes(getComputedStyle(e).position);
+    if (pinned && seen >= {_MOST_OF_VIEW} * innerWidth * innerHeight) found = e;
+  }}
+  if (found === null) return false;
+  found.setAttribute("{_MARK}", "");
+  return true;
+}}"""
+
 
 class UnknownRefError(LookupError):
     """A step named a ref that is not on the page (any more)."""
+
+
+class CoveredError(RuntimeError):
+    """A step whose target a dialog covers; the message names the dialog."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,14 +105,50 @@ async def element(page: Page, ref: str) -> Locator:
     return locator
 
 
+async def _dialog_line(page: Page, target: Locator) -> str | None:
+    """The outline line of the dialog on top of ``target`` as the model sees it, or None when none is."""
+    if not await target.evaluate(_MARK_DIALOG):  # pyright: ignore[reportAny] -- the script returns a boolean
+        return None
+    marked = page.locator(f"[{_MARK}]").first
+    try:
+        lines = outline_lines(parse_snapshot(await marked.aria_snapshot(mode="ai", timeout=_COVER_MS)))
+        return lines[0].text.strip() if lines else "an overlay"
+    finally:
+        await marked.evaluate(f"e => e.removeAttribute('{_MARK}')")
+
+
+async def _unless_covered(
+    page: Page, target: Locator, limits: StepLimits, act: Callable[[float], Awaitable[None]]
+) -> None:
+    """Run ``act`` (a Playwright action taking a timeout); fail within ``_COVER_MS`` when a dialog covers the target.
+
+    Any other wait (not visible yet, a spinner over it) gets the rest of the action timeout, and a cover that clears
+    within it is no failure.
+    """
+    if limits.action_ms <= _COVER_MS:
+        await act(limits.action_ms)
+        return
+    try:
+        await act(_COVER_MS)
+    except PlaywrightTimeout as error:
+        if action_done(str(error)):
+            return  # it clicked and timed out waiting for the navigation it started: trying again would click twice
+        dialog = await _dialog_line(page, target) if blocked_by_cover(str(error)) else None
+        if dialog is not None:
+            raise CoveredError(covered_note(dialog)) from error
+        await act(limits.action_ms - _COVER_MS)
+
+
 async def _click(page: Page, ref: str, limits: StepLimits) -> str:
     url, tabs, start = page.url, len(page.context.pages), await _count(page)
-    await (await element(page, ref)).click(timeout=limits.action_ms)
+    target = await element(page, ref)
+    await _unless_covered(page, target, limits, lambda ms: target.click(timeout=ms))
     try:
         end = int(str(await page.evaluate(_SETTLE, [start, limits.settle_ms])))  # pyright: ignore[reportAny] -- a number
-    except PlaywrightError:
-        if page.url == url:
+    except PlaywrightError as error:
+        if page.url == url and _NAVIGATED not in str(error):
             raise
+        await page.wait_for_load_state("domcontentloaded", timeout=limits.action_ms)
         return f"ok, now at {page.url}"  # the click navigated and the old document went with the script
     if page.url != url:
         return f"ok, now at {page.url}"
@@ -114,9 +192,11 @@ async def _run(page: Page, step: Step, limits: StepLimits) -> str:  # noqa: C901
         case "select":
             await (await element(page, ref)).select_option(label=text, timeout=limits.action_ms)
         case "check":
-            await (await element(page, ref)).check(timeout=limits.action_ms)
+            box = await element(page, ref)
+            await _unless_covered(page, box, limits, lambda ms: box.check(timeout=ms))
         case "uncheck":
-            await (await element(page, ref)).uncheck(timeout=limits.action_ms)
+            box = await element(page, ref)
+            await _unless_covered(page, box, limits, lambda ms: box.uncheck(timeout=ms))
         case "upload":
             return await _upload(page, ref, step.files or [], limits)
         case "scroll":
@@ -137,6 +217,6 @@ async def run_step(page: Page, step: Step, limits: StepLimits) -> StepOutcome:
         note = await _run(page, step, limits)
     except PlaywrightTimeout as error:
         return StepOutcome(step=step, note=_why(error), failed=True)
-    except UnknownRefError as error:
+    except (UnknownRefError, CoveredError) as error:
         return StepOutcome(step=step, note=f"failed: {error}", failed=True)
     return StepOutcome(step=step, note=note, failed=False)
