@@ -54,11 +54,16 @@ actor ChatFeed {
         return message.lastSeq
     }
 
-    /// Folds one event of `runId`. A replayed event (at or before the last seq) changes nothing.
-    func apply(_ numbered: NumberedRunEvent, runId: String) throws {
+    /// Folds one event of `runId`. A replayed event (at or before the last seq) changes nothing. Returns false when an
+    /// event was skipped (a gap): nothing is folded in and the caller reconnects after the last seq.
+    func apply(_ numbered: NumberedRunEvent, runId: String) throws -> Bool {
         let before = answer(of: runId)
-        state = try applying(state, numbered, runId: runId)
-        guard numbered.seq > before?.lastSeq ?? -1, index[runId] != nil else { return }
+        switch try applying(state, numbered, runId: runId) {
+        case .gap: return false
+        case .duplicate: return true
+        case .applied(let next): state = next
+        }
+        guard index[runId] != nil else { return true }
         switch numbered.event {
         case .delta(let text):
             pending[runId, default: ""] += text
@@ -70,6 +75,7 @@ actor ChatFeed {
         }
         dirty.insert(runId)
         changed()
+        return true
     }
 
     private func answer(of runId: String) -> ChatMessage? {
@@ -165,7 +171,10 @@ extension ChatFeed {
         while let after = resumePoint(of: runId) {
             do {
                 for try await numbered in client.events(runId: runId, after: after) {
-                    try apply(numbered, runId: runId)
+                    guard try apply(numbered, runId: runId) else {
+                        Self.log.warning("run stream skipped an event: run=\(runId, privacy: .public) after=\(after)")
+                        break
+                    }
                     failures = 0
                 }
                 guard resumePoint(of: runId) != nil else { return }
