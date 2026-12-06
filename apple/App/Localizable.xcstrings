@@ -1,6 +1,9 @@
 {
   "sourceLanguage" : "tr",
   "strings" : {
+    "%lld adım" : {
+
+    },
     "Ayarlar" : {
 
     },
@@ -16,13 +19,31 @@
     "Daha fazla" : {
 
     },
+    "Daralt" : {
+
+    },
     "Durdur" : {
 
     },
     "Durduruldu" : {
 
     },
+    "Düşünüyor" : {
+
+    },
     "Gönder" : {
+
+    },
+    "Kopyala" : {
+
+    },
+    "Kopyalandı" : {
+
+    },
+    "Kullanım sınırı doldu" : {
+
+    },
+    "Kullanım sınırı doldu · %@'de sürer" : {
 
     },
     "LEKAS isteği yanıtlamadı" : {
@@ -55,7 +76,16 @@
     "Tamamlandı" : {
 
     },
+    "Tarayıcı sende" : {
+
+    },
+    "Tümünü göster" : {
+
+    },
     "Yarıda kaldı" : {
+
+    },
+    "Yazıyor" : {
 
     },
     "Çalışmalar" : {

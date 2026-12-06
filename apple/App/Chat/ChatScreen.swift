@@ -74,6 +74,7 @@ struct Transcript: View {
     @State private var position = ScrollPosition(edge: .bottom)
     @State private var isFollowing = true
     @State private var isPlaced = false
+    @State private var isOwnerScrolling = false
 
     var body: some View {
         ScrollView {
@@ -96,8 +97,10 @@ struct Transcript: View {
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(isFollowing ? .bottom : .top, for: .sizeChanges)
+        .onScrollPhaseChange { _, phase in isOwnerScrolling = phase == .interacting || phase == .decelerating }
+        // Only the owner's own scroll stops following: a large chunk landing at the bottom must not.
         .onScrollGeometryChange(for: Bool.self, of: Self.isNearBottom) { _, near in
-            isFollowing = near
+            if near || isOwnerScrolling { isFollowing = near }
             if near { isPlaced = true }
         }
         .opacity(isPlaced ? 1 : 0)
@@ -113,32 +116,5 @@ struct Transcript: View {
 
     private static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {
         geometry.contentSize.height - geometry.visibleRect.maxY < 80
-    }
-}
-
-/// A turn as plain text until the chat's own views land: the prompt, the answer blocks, the status word.
-struct TurnView: View, Equatable {
-    let turn: Turn
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(verbatim: turn.prompt)
-                .padding(.vertical, 8).padding(.horizontal, 12)
-                .background(Tokens.bgRaised, in: .rect(cornerRadius: Tokens.Radius.userBubble, style: .continuous))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            ForEach(turn.answer.indices, id: \.self) { index in
-                Text(verbatim: plain(turn.answer[index]))
-            }
-            if turn.end == nil { Text("Çalışıyor").foregroundStyle(Tokens.inkSecondary) }
-        }
-        .foregroundStyle(Tokens.inkPrimary)
-    }
-
-    private func plain(_ block: AnswerBlock) -> String {
-        switch block {
-        case .paragraph(let text), .heading(_, let text), .code(_, let text, _): text
-        case .list(let items): items.map(\.text).joined(separator: "\n")
-        case .table(let header, let rows, _): ([header] + rows).map { $0.joined(separator: "  ") }.joined(separator: "\n")
-        }
     }
 }

@@ -7,7 +7,16 @@ from collections.abc import AsyncIterator, Callable
 
 import structlog
 
-from lekas.core.runs import FinishedEvent, NumberedEvent, RunEvent, RunState, state_after, stopped_event
+from lekas.core.runs import (
+    FinishedEvent,
+    NumberedEvent,
+    RunEvent,
+    RunState,
+    SteerDroppedEvent,
+    state_after,
+    stopped_event,
+)
+from lekas.engine.inbox import InboxClosed, Inboxes
 from lekas.server.fanout import Subscription
 from lekas.store.runs import RunStore
 
@@ -19,16 +28,23 @@ log = structlog.stdlib.get_logger()
 
 
 class NotRunning(Exception):
-    """A run was asked to stop but it is not running (it ended, or there is no such run in this daemon)."""
+    """A run was asked to stop or take a message but it is not running (it ended, or is not in this daemon)."""
 
 
 class RunHub:
     """Starts runs, records every event, and fans live events out to whoever follows a run."""
 
-    def __init__(self, store: RunStore, runner: Runner, follower_limit: int = FOLLOWER_QUEUE_LIMIT) -> None:
+    def __init__(
+        self,
+        store: RunStore,
+        runner: Runner,
+        follower_limit: int = FOLLOWER_QUEUE_LIMIT,
+        inboxes: Inboxes | None = None,
+    ) -> None:
         self._store = store
         self._runner = runner
         self._follower_limit = follower_limit
+        self._inboxes = inboxes if inboxes is not None else Inboxes()
         self._tasks: dict[str, asyncio.Task[None]] = {}
         self._stopping: set[str] = set()
         self._seqs: dict[str, int] = {}  # the place the next event of each running run takes
@@ -41,6 +57,7 @@ class RunHub:
         run_id = uuid.uuid4().hex
         await self._store.create(run_id, prompt, time.time())
         self._seqs[run_id], self._locks[run_id] = 0, asyncio.Lock()
+        self._inboxes.inbox(run_id)  # made before the run's task starts, so a message typed at once finds it
         self._tasks[run_id] = asyncio.create_task(self._drive(run_id, prompt))
         return run_id
 
@@ -67,6 +84,17 @@ class RunHub:
                 raise NotRunning(message)
             await self._emit(run_id, event, None)
 
+    def steer(self, run_id: str, text: str) -> None:
+        """Queue the owner's message for a running run; the agent takes it at its next step."""
+        if run_id not in self._tasks or run_id in self._stopping:
+            message = f"run {run_id} is not running"
+            raise NotRunning(message)
+        try:
+            self._inboxes.inbox(run_id).put(text)
+        except InboxClosed as error:
+            message = f"run {run_id} is ending and takes no more messages"
+            raise NotRunning(message) from error
+
     async def wait_ended(self, run_id: str) -> None:
         """Return once the run is no longer running (at once when it is not running now)."""
         task = self._tasks.get(run_id)
@@ -89,12 +117,15 @@ class RunHub:
             self._finished.discard(run_id)
             self._seqs.pop(run_id, None)
             self._locks.pop(run_id, None)
+            self._inboxes.discard(run_id)
             for follower in self._followers.get(run_id, []):
                 follower.finish()  # a run that ended without its `finished` event must not leave followers waiting
 
     async def _pump(self, run_id: str, prompt: str) -> None:
         async for event in self._runner(run_id, prompt):
             async with self._locks[run_id]:
+                if isinstance(event, FinishedEvent):
+                    await self._drop_unread(run_id)
                 await self._emit(run_id, event, state_after(event))
             if isinstance(event, FinishedEvent):
                 return
@@ -106,6 +137,7 @@ class RunHub:
             summary = await self._store.summary(run_id)
             if summary is not None and summary.state != "running":
                 return
+            await self._drop_unread(run_id)
             await self._emit(run_id, event, state)
 
     async def _emit(self, run_id: str, event: RunEvent, state: RunState | None) -> None:
@@ -115,6 +147,14 @@ class RunHub:
         if isinstance(event, FinishedEvent):
             self._finished.add(run_id)
         await self._record_whole(run_id, numbered, state)
+
+    async def _drop_unread(self, run_id: str) -> None:
+        """Close the run's inbox and record what the agent never took in, before the run's end; the caller holds
+        the run's lock."""
+        inbox = self._inboxes.inbox(run_id)
+        inbox.close()
+        for text in inbox.leftover():
+            await self._emit(run_id, SteerDroppedEvent(kind="steer_dropped", text=text), None)
 
     async def _record_whole(self, run_id: str, numbered: NumberedEvent, state: RunState | None) -> None:
         """Record an event even when a stop cancels the run meanwhile, so the store is never left half-written."""

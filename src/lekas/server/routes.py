@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Header, HTTPException
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import UUID4, BaseModel, Field
 
 from lekas.core.runs import RunSummary
 from lekas.server.hub import NotRunning, RunHub
@@ -25,6 +25,18 @@ class RunStarted(BaseModel):
     run_id: str
 
 
+class SteerRun(BaseModel):
+    """What the owner types into the composer of a running run."""
+
+    text: str = Field(min_length=1, max_length=8000)
+
+
+class SteerAccepted(BaseModel):
+    """The message is queued; the run's `steered` event says when the agent took it in."""
+
+    accepted: bool
+
+
 @dataclass
 class Live:
     """The hub and store the app opens at startup (None until then)."""
@@ -38,6 +50,13 @@ class Live:
         if self.hub is None:
             raise HTTPException(503, "the daemon is starting")
         return self.hub
+
+    async def summary_of(self, run_id: str) -> RunSummary:
+        """One run's summary, or 404."""
+        summary = await self.open_store().summary(run_id)
+        if summary is None:
+            raise HTTPException(404, f"no run {run_id}")
+        return summary
 
     def open_store(self) -> RunStore:
         """The store, or 503 while the daemon starts."""
@@ -60,10 +79,7 @@ def runs_router(live: Live) -> APIRouter:
 
     @router.get("/runs/{run_id}", operation_id="getRun")
     async def get_run(run_id: str) -> RunSummary:
-        summary = await live.open_store().summary(run_id)
-        if summary is None:
-            raise HTTPException(404, f"no run {run_id}")
-        return summary
+        return await live.summary_of(run_id)
 
     @router.post("/runs/{run_id}/stop", operation_id="stopRun")
     async def stop_run(run_id: str) -> RunSummary:  # pyright: ignore[reportUnusedFunction] -- registered
@@ -94,6 +110,29 @@ def runs_router(live: Live) -> APIRouter:
         events = (sse_frame(numbered) async for numbered in live.running_hub().follow(run_id, cursor))
         frames = with_heartbeat(events, live.heartbeat_seconds)
         return StreamingResponse(frames, media_type="text/event-stream", headers=SSE_HEADERS)
+
+    return router
+
+
+def steer_router(live: Live) -> APIRouter:
+    """The endpoint that hands the owner's message to a run that is working."""
+    router = APIRouter()
+
+    @router.post(
+        "/runs/{run_id}/messages",
+        operation_id="steerRun",
+        status_code=202,
+        responses={409: {"description": "The run is not running; the app keeps the text in the composer."}},
+    )
+    async def steer_run(  # pyright: ignore[reportUnusedFunction] -- registered
+        run_id: str, body: SteerRun, idempotency_key: Annotated[UUID4 | None, Header()] = None
+    ) -> SteerAccepted:
+        await live.summary_of(run_id)
+        try:
+            live.running_hub().steer(run_id, body.text)
+        except NotRunning as error:
+            raise HTTPException(409, str(error)) from error
+        return SteerAccepted(accepted=True)
 
     return router
 
