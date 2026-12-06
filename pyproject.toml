@@ -1,0 +1,77 @@
+[project]
+name = "lekas"
+version = "0.1.0"
+description = "LEKAS: an always-on autonomous agent for the owner's Mac and iPhone."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.165.2",
+    "pydantic>=2.14.4",
+    "structlog>=26.1.0",
+    "uvicorn>=0.55.0",
+]
+
+[project.scripts]
+lekasd = "lekas.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "ANN", "FBT", "BLE", "S", "C90", "PLR", "SIM", "RUF", "PT", "TRY", "RET"]
+ignore = ["TRY003"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.pylint]
+max-statements = 40
+max-args = 6
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]
+
+[tool.basedpyright]
+typeCheckingMode = "strict"
+reportAny = "error"
+reportExplicitAny = "error"
+pythonVersion = "3.13"
+include = ["src", "tests", "scripts"]
+extraPaths = ["scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts"]
+addopts = "-q --strict-markers"
+markers = ["macos: needs a real Mac (runs nightly and on the owner's Mac, never in PR CI)"]
+
+[tool.importlinter]
+root_package = "lekas"
+
+[[tool.importlinter.contracts]]
+name = "core is pure: it imports no other LEKAS layer"
+type = "forbidden"
+source_modules = ["lekas.core"]
+forbidden_modules = ["lekas.server", "lekas.cli"]
+
+[[tool.importlinter.contracts]]
+name = "layers: cli over server over core"
+type = "layers"
+layers = ["lekas.cli", "lekas.server", "lekas.core"]
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "httpx>=0.29.0",
+    "import-linter>=2.17",
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.6",
+]

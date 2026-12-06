@@ -1,0 +1,3 @@
+# Paths that always need the owner's look before merge (AGENTS.md "Owner-only paths").
+/.github/                @senoldogann
+/AGENTS.md               @senoldogann

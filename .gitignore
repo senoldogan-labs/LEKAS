@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.build/
+.swiftpm/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+.env
+.lekas/
