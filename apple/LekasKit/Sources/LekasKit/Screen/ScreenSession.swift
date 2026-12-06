@@ -59,7 +59,11 @@ public struct ScreenSession: Sendable {
         isIdle = false
     }
 
+    /// The stream may settle a takeover before its answer arrives; the picture expands either way.
     private mutating func becomeHeld() {
+        if control == .takingOver {
+            presentation = .expanded
+        }
         if control != .handingBack {
             control = .owner
         }

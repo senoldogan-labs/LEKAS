@@ -103,7 +103,7 @@ private func feed(_ session: inout ScreenSession, _ inputs: ScreenSessionInput..
 @Test func anAnswerThatArrivesAfterTheStreamAlreadySaidItChangesNothing() {
     var taking = watching()
     feed(&taking, .tapTakeover, .held, .takeoverAnswered(TakeoverResult(held: true, url: nil)))
-    #expect(taking.control == .owner)
+    #expect(taking.control == .owner && taking.presentation == .expanded)
     var giving = holding()
     feed(&giving, .tapHandback, .released, .handbackAnswered(HandbackResult(held: false)))
     #expect(giving.control == .handedBack)
