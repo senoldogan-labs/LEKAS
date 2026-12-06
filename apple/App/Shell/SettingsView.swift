@@ -8,7 +8,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             Section {
-                TextField("Mac adresi", text: $draft, prompt: Text(verbatim: DaemonAddress.standard))
+                TextField("Mac adresi", text: $draft, prompt: prompt)
                     .autocorrectionDisabled()
                     #if os(iOS)
                         .textInputAutocapitalization(.never)
@@ -16,7 +16,7 @@ struct SettingsView: View {
                     #endif
                     .onSubmit(save)
             } footer: {
-                Text("LEKAS'ın çalıştığı Mac. Bu Mac'te: \(DaemonAddress.standard)")
+                Text("LEKAS'ın çalıştığı Mac. Mac'in kendisinde: \(DaemonAddress.loopback)")
                     .foregroundStyle(Tokens.inkSecondary)
             }
         }
@@ -25,6 +25,14 @@ struct SettingsView: View {
         .background(Tokens.bgGrouped)
         .onAppear { draft = address }
         .onDisappear(perform: save)
+    }
+
+    private var prompt: Text {
+        #if os(macOS)
+            Text(verbatim: DaemonAddress.loopback)
+        #else
+            Text("Mac'in Tailscale adresi")
+        #endif
     }
 
     private func save() {

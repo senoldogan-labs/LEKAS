@@ -14,7 +14,8 @@ struct RunRow: View {
                     stateText.font(.caption).foregroundStyle(Tokens.inkSecondary)
                 }
                 Spacer(minLength: 0)
-                Text(Date(timeIntervalSince1970: run.startedAt), format: .relative(presentation: .numeric, unitsStyle: .narrow))
+                // Capped at now: the daemon's clock may run a little ahead, and a run never starts "in 1 s".
+                Text(min(Date(timeIntervalSince1970: run.startedAt), .now), format: .relative(presentation: .named, unitsStyle: .narrow))
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(Tokens.inkSecondary)
             }
