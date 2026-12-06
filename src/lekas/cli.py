@@ -2,21 +2,49 @@
 
 import argparse
 import json
+import os
 import sys
+from collections.abc import AsyncIterator
+from pathlib import Path
 
 import uvicorn
 
+from lekas.core.runs import RunEvent
+from lekas.engine.claude import engine_options, run_prompt
 from lekas.server.app import create_app
+from lekas.server.hub import Runner
+
+ENGINE_MODEL = "sonnet"
+
+
+def lekas_home() -> Path:
+    """The daemon's data folder: $LEKAS_HOME, or ~/Library/Application Support/LEKAS on the owner's Mac."""
+    configured = os.environ.get("LEKAS_HOME")
+    home = Path(configured) if configured else Path.home() / "Library" / "Application Support" / "LEKAS"
+    (home / "work").mkdir(parents=True, exist_ok=True)
+    return home
+
+
+def engine_runner(home: Path) -> Runner:
+    """The runner that sends each prompt to the engine, working in the home's `work` folder."""
+    options = engine_options(home / "work", ENGINE_MODEL, {}, [])
+
+    def run(prompt: str) -> AsyncIterator[RunEvent]:
+        return run_prompt(prompt, options)
+
+    return run
 
 
 def openapi_json() -> str:
     """The API contract as stable, sorted JSON text (committed as openapi.json)."""
-    return json.dumps(create_app().openapi(), indent=2, sort_keys=True) + "\n"
+    app = create_app(Path("contract-only"), engine_runner(Path("contract-only")))
+    return json.dumps(app.openapi(), indent=2, sort_keys=True) + "\n"
 
 
 def serve(host: str, port: int) -> None:
     """Run the daemon's HTTP server until it is stopped."""
-    uvicorn.run(create_app(), host=host, port=port)
+    home = lekas_home()
+    uvicorn.run(create_app(home, engine_runner(home)), host=host, port=port)
 
 
 class Arguments(argparse.Namespace):
