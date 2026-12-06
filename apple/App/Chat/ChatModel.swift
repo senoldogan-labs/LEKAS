@@ -17,6 +17,8 @@ final class ChatModel {
     private(set) var problem: ChatProblem?
     /// False until the history is folded and handed over, so the transcript appears once, already at the bottom.
     private(set) var hasLoaded = false
+    /// Whether the daemon takes uploads (`/health` `attachments`); "+" hides while it does not.
+    private(set) var acceptsAttachments = false
     @ObservationIgnored private var client: DaemonClient?
     @ObservationIgnored private var feed: ChatFeed?
     @ObservationIgnored private var follows: [String: Task<Void, Never>] = [:]
@@ -30,7 +32,7 @@ final class ChatModel {
     /// Drops what is shown and reads the chat again from the daemon at `address`.
     func connect(to address: String) async {
         follows.values.forEach { $0.cancel() }
-        (follows, turns, runs, problem, hasLoaded) = ([:], [], [], nil, false)
+        (follows, turns, runs, problem, hasLoaded, acceptsAttachments) = ([:], [], [], nil, false, false)
         defer { hasLoaded = true }
         guard !address.isEmpty else {
             problem = ChatProblem(title: "Ayarlar'dan Mac adresini gir", detail: "Ayarlar → Mac adresi")
@@ -44,6 +46,7 @@ final class ChatModel {
         let feed = ChatFeed { [weak self] turns in self?.turns = turns }
         (self.client, self.feed) = (client, feed)
         do {
+            acceptsAttachments = try await client.health().acceptsAttachments
             let recent = try await client.runs(limit: Self.historyLength)
             runs = recent
             try await readHistory(recent.reversed(), client: client, feed: feed)
@@ -53,12 +56,18 @@ final class ChatModel {
         await feed.startPublishing()
     }
 
-    /// Starts a run for `prompt` and follows it.
-    func send(_ prompt: String) async {
+    /// Uploads a picked file; its chip shows the failure, so the error goes to the caller.
+    func upload(name: String, mime: String, data: Data) async throws -> UploadedAttachment {
+        guard let client else { throw DaemonError(request: "POST /attachments", status: nil, body: "no daemon address") }
+        return try await client.upload(name: name, mime: mime, data: data)
+    }
+
+    /// Starts a run for `prompt` with the uploads `attachmentIds` and follows it.
+    func send(_ prompt: String, attachmentIds: [String]) async {
         guard let client, let feed else { return }
         problem = nil
         do {
-            let runId = try await client.startRun(prompt: prompt, idempotencyKey: UUID())
+            let runId = try await client.startRun(prompt: prompt, attachmentIds: attachmentIds, idempotencyKey: UUID())
             await feed.ask(prompt: prompt, runId: runId, startedAt: .now)
             follow(runId, client: client, feed: feed)
             runs = try await client.runs(limit: Self.historyLength)

@@ -35,13 +35,26 @@ struct DaemonClient: Sendable {
 
     /// Starts a run for `prompt` and returns its id. Sent once: a retry could start a second run until the daemon
     /// honours `Idempotency-Key` (docs/connectivity.md); the key is sent already so the seam is in place.
-    func startRun(prompt: String, idempotencyKey: UUID) async throws -> String {
+    func startRun(prompt: String, attachmentIds: [String], idempotencyKey: UUID) async throws -> String {
         var request = URLRequest(url: base.appending(path: "runs"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
-        request.httpBody = try JSONSerialization.data(withJSONObject: ["prompt": prompt])
+        request.httpBody = try startRunBody(prompt: prompt, attachmentIds: attachmentIds)
         return try startedRunId(from: try await send(request, expecting: 201))
+    }
+
+    /// What the daemon can do, from `GET /health`.
+    func health() async throws -> DaemonHealth {
+        let request = URLRequest(url: base.appending(path: "health"))
+        return try daemonHealth(from: try await retrying(label: "GET /health") { try await send(request, expecting: 200) })
+    }
+
+    /// Uploads a file for a later run. Retried like a read: a lost answer leaves at most an unused copy behind.
+    func upload(name: String, mime: String, data: Data) async throws -> UploadedAttachment {
+        let request = urlRequest(try AttachmentRequests.upload(name: name, mime: mime, data: data))
+        return try AttachmentRequests.uploaded(
+            from: try await retrying(label: "POST /attachments") { try await send(request, expecting: 201) })
     }
 
     /// The newest `limit` runs, newest first.
@@ -103,6 +116,14 @@ struct DaemonClient: Sendable {
             }
             line.removeAll(keepingCapacity: true)
         }
+    }
+
+    private func urlRequest(_ value: DaemonRequest) -> URLRequest {
+        var request = URLRequest(url: base.appending(path: String(value.path.dropFirst())))
+        request.httpMethod = value.method.rawValue
+        value.headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
+        request.httpBody = value.body
+        return request
     }
 
     private func send(_ request: URLRequest, expecting expected: Int) async throws -> Data {
