@@ -2,7 +2,9 @@
 
 A click is judged by the page itself: a counter of DOM mutations and input/change/submit events, read before and
 after the click in one round trip each, plus the URL and the number of open tabs. A click after which none of these
-moved within ``settle_ms`` is reported as "nothing changed" instead of "ok".
+moved within ``settle_ms`` is reported as "nothing changed" instead of "ok". The counter leaves out what the page
+changes by itself (a clock, a carousel), learned from the changes seen since the document loaded, so a dead click
+on a live page still says "nothing changed".
 
 A click, check or uncheck that a dialog covers (a cookie banner) is not retried for the whole action timeout: if
 Playwright's first ``_COVER_MS`` show the target still covered by a dialog, the step fails naming it. Other covers (a
@@ -19,15 +21,49 @@ from playwright.async_api import TimeoutError as PlaywrightTimeout
 from lekas.core.act import Step, StepOutcome, blocked_by_cover, covered_note
 from lekas.core.outline import outline_lines, parse_snapshot
 
-# Installs the change counter once per document and returns its value.
+# Installs the change counter once per document and returns its value. It counts what the page does in answer to a
+# click or a key, and not what it does by itself: a small element (at most 100 descendants) that changed on its own
+# at least 3 times, each tick 30 ms or more after the last, is ambient, and what happens inside it is not counted
+# while its last tick is under 5 s old. Changes while the document loads, and within 300 ms of an input event, are
+# never taken as ticks, and the page's root, body and big containers are never ambient: a wrongly ignored change is
+# a click reported as dead, which is worse than a click reported as ok.
 _COUNT = """() => {
-  if (window.__lekasChanges === undefined) {
-    window.__lekasChanges = 0;
-    const bump = () => { window.__lekasChanges += 1; };
-    const watch = {subtree: true, childList: true, attributes: true, characterData: true};
-    new MutationObserver(bump).observe(document, watch);
-    for (const name of ["input", "change", "submit"]) document.addEventListener(name, bump, true);
-  }
+  if (window.__lekasChanges !== undefined) return window.__lekasChanges;
+  const QUIET = 300, GAP = 30, TICKS = 3, STALE = 5000, SMALL = 100;
+  const state = new WeakMap();
+  let lastInput = -Infinity;
+  const bump = () => { window.__lekasChanges += 1; };
+  const ambient = (e, now) => {
+    for (; e !== null; e = e.parentElement) {
+      const s = state.get(e);
+      if (s !== undefined && s.ambient && now - s.last < STALE) { s.last = now; return true; }
+    }
+    return false;
+  };
+  const learn = (e, now) => {
+    const s = state.get(e) ?? {ticks: 0, last: -Infinity, ambient: false};
+    if (now - s.last < GAP) return;
+    s.ticks = now - s.last > STALE ? 1 : s.ticks + 1;
+    s.last = now;
+    s.ambient = s.ticks >= TICKS && e.querySelectorAll("*").length <= SMALL;
+    state.set(e, s);
+  };
+  const onMutations = (records) => {
+    const now = performance.now();
+    const quiet = now - lastInput >= QUIET && document.readyState === "complete";
+    for (const record of records) {
+      const e = record.target.nodeType === Node.ELEMENT_NODE ? record.target : record.target.parentElement;
+      if (e !== null && ambient(e, now)) continue;
+      if (quiet && e !== null && e !== document.documentElement && e !== document.body) learn(e, now);
+      bump();
+    }
+  };
+  window.__lekasChanges = 0;
+  new MutationObserver(onMutations).observe(document,
+    {subtree: true, childList: true, attributes: true, characterData: true});
+  for (const name of ["pointerdown", "mousedown", "keydown", "click", "input", "change", "submit"])
+    document.addEventListener(name, () => { lastInput = performance.now(); }, true);
+  for (const name of ["input", "change", "submit"]) document.addEventListener(name, bump, true);
   return window.__lekasChanges;
 }"""
 
@@ -88,6 +124,12 @@ class StepLimits:
 
     action_ms: float
     settle_ms: float
+
+
+async def watch(page: Page) -> None:
+    """Start counting the page's changes from the first moment of each document it loads, so that by the time of a
+    click the page's own ticking is already known."""
+    await page.add_init_script(f"({_COUNT})()")
 
 
 async def _count(page: Page) -> int:

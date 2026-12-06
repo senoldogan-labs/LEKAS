@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Live page</title></head>
+<body>
+<h1>Live page</h1>
+<p>Clock <time id="clock">0</time></p>
+<div><div class="slide">Slide one</div><div class="slide" hidden>Slide two</div><div class="slide" hidden>Slide three</div></div>
+<button type="button">Does nothing</button>
+<button type="button" onclick="count.textContent = Number(count.textContent) + 1">Add one</button>
+<output id="count">0</output>
+<script>
+  // A page that changes by itself: a clock every 40 ms and a carousel every 80 ms.
+  let ticks = 0, shown = 0;
+  const slides = [...document.querySelectorAll(".slide")];
+  setInterval(() => { clock.textContent = ++ticks; }, 40);
+  setInterval(() => {
+    slides[shown].hidden = true;
+    shown = (shown + 1) % slides.length;
+    slides[shown].hidden = false;
+  }, 80);
+</script>
+</body></html>

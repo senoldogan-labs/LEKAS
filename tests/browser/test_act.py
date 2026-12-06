@@ -4,6 +4,7 @@ import re
 import time
 from pathlib import Path
 
+import anyio
 import pytest
 
 from lekas.browser.session import BrowserSession
@@ -89,6 +90,19 @@ async def test_a_click_waits_out_a_spinner_over_its_card_instead_of_failing(
     assert time.perf_counter() - began > 0.7  # it waited for the spinner, which lasts 1 s
     assert report.splitlines()[0].endswith(": ok"), report
     assert "Paid" in report  # the page's own text "Not paid" has a lower-case p
+
+
+async def test_a_dead_click_on_a_page_that_changes_by_itself_says_nothing_changed_and_a_live_one_ok(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "live.html").as_uri(), None)
+    await anyio.sleep(0.8)  # the model reads the outline for longer than this before it acts
+    dead, live = ref_of(view.outline, "Does nothing"), ref_of(view.outline, "Add one")
+    for _ in range(3):
+        report = await session.act([Step(do="click", ref=dead)], None)
+        assert report.splitlines()[0] == f"1. click {dead}: nothing changed", report
+        report = await session.act([Step(do="click", ref=live)], None)
+        assert report.splitlines()[0] == f"1. click {live}: ok", report
 
 
 async def test_a_click_under_a_sticky_header_still_scrolls_out_from_under_it(
