@@ -14,6 +14,7 @@ from lekas.store.runs import RunStore
 Runner = Callable[[str, str], AsyncIterator[RunEvent]]  # (run_id, prompt) -> the run's events
 
 FOLLOWER_QUEUE_LIMIT = 1000  # live events one follower may hold unread before it is closed
+REPLAY_PAGE_ROWS = 500  # stored events read at once while a follower catches up: a long run never loads whole
 
 log = structlog.stdlib.get_logger()
 
@@ -101,15 +102,17 @@ class RunHub:
     async def follow(self, run_id: str, after: int) -> AsyncIterator[NumberedEvent]:
         """Every event after `after`, once each: the recorded ones, then live ones until the run finishes.
 
-        The follower subscribes before it reads the store, so an event recorded meanwhile is in the store read, in the
-        queue, or both; the seq check drops the repeat. The stream also ends, without a `finished` event, when the run's
-        task ends without recording one, or when this follower fell behind: it resumes with the last seq it got.
+        The follower subscribes, then captures the run's high-water mark (its newest seq), then replays the store in
+        pages up to that mark. An event recorded after the capture is in the queue; one recorded before it is in the
+        store, and possibly in the queue too: the seq check drops the repeat. The stream also ends, without a
+        `finished` event, when the run's task ends without recording one, or when this follower fell behind: it
+        resumes with the last seq it got.
         """
         follower: Subscription[NumberedEvent] = Subscription(self._follower_limit)
         self._followers.setdefault(run_id, []).append(follower)
         try:
             last = after
-            for numbered in await self._store.events(run_id, after):
+            async for numbered in self._replay(run_id, after):
                 last = numbered.seq
                 yield numbered
                 if isinstance(numbered.event, FinishedEvent):
@@ -126,6 +129,19 @@ class RunHub:
                     return
         finally:
             self._unfollow(run_id, follower)
+
+    async def _replay(self, run_id: str, after: int) -> AsyncIterator[NumberedEvent]:
+        """The stored events after `after` up to the run's high-water mark captured now, one bounded page at a time."""
+        high_water = await self._store.last_seq(run_id)
+        last = after
+        while last < high_water:
+            page = await self._store.events(run_id, last, REPLAY_PAGE_ROWS)
+            if not page:
+                message = f"run {run_id} has no events after seq {last}, but its high-water mark was {high_water}"
+                raise RuntimeError(message)
+            for numbered in page:
+                yield numbered
+            last = page[-1].seq
 
     def _unfollow(self, run_id: str, follower: Subscription[NumberedEvent]) -> None:
         followers = self._followers[run_id]
