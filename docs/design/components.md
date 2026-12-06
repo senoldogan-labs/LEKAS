@@ -173,7 +173,8 @@ AX sizes: one chip per line, full width, label wraps to 2 lines.
 
 | State | Placeholder (`ink.secondary`) | Trailing slot |
 |---|---|---|
-| Idle, empty | `LEKAS'a yaz` | send, disabled |
+| Idle, empty | `LEKAS'a yaz` | mic: plain `mic` glyph `ink.primary`, no fill (`Dikte et`) |
+| Dictating | live transcript in the field | `waveform` in the solid accent circle, variable-colour effect (`Dikteyi bitir`) |
 | Typing | — | send |
 | Sending (button press) | field clears, keeps focus | send glyph scales to 0.9 for 0.12 s |
 | Running, empty | `LEKAS'a yaz` | stop |
@@ -195,6 +196,11 @@ Send ↔ stop swap: `.symbolEffect(.replace)` 0.18 s. Accessibility labels `Gön
 Keys: iPhone Return = newline (a hardware keyboard behaves like the Mac). Mac Return sends, ⇧Return newline, ⌘.
 stops, Esc stops only when the field is empty, ↑ in an empty field edits the last message, ⌘L focuses the composer.
 Drafts survive app restarts.
+
+**Dictation.** Turkish (`tr-TR`) through `SFSpeechRecognizer`, on the device whenever the recognizer can, fed by
+`AVAudioEngine`. The microphone and speech permissions are asked on the first tap only. The transcript fills the
+field live; tapping the glyph or sending ends it. A denied permission or a failure shows one alert with the place to
+fix it (`Mikrofon izni yok`, `Konuşma tanıma izni yok`, `Türkçe dikte şu an kullanılamıyor`, `Dikte durdu`).
 
 **Jump to the newest message.** Shown once the owner is more than one screen above the bottom, 10 above the
 composer, centred: a glass circle 44 / 32 with `arrow.down` (`En yeni mesaja git`). While a run works it widens into
