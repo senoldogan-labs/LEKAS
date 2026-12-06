@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 from typing import Annotated
+from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Header, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import UUID4, BaseModel, Field
 
@@ -71,15 +72,7 @@ class Live:
 def runs_router(live: Live, attachments: AttachmentStore) -> APIRouter:
     """The /runs endpoints over the daemon's live hub and store; runs may name files in `attachments`."""
     router = APIRouter()
-
-    @router.post(
-        "/runs", operation_id="startRun", status_code=201, responses={422: {"description": "An unknown attachment id."}}
-    )
-    async def start_run(body: StartRun) -> RunStarted:  # pyright: ignore[reportUnusedFunction] -- registered
-        files = _attached(attachments, body.attachments)
-        first: list[RunEvent] = [AttachmentsEvent(kind="attachments", files=[a for a, _ in files])] if files else []
-        model_prompt = prompt_with(body.prompt, files)
-        return RunStarted(run_id=await live.running_hub().start_with(body.prompt, model_prompt, first))
+    router.include_router(_start_router(live, attachments))
 
     @router.get("/runs", operation_id="listRuns")
     async def list_runs(limit: int = 50) -> list[RunSummary]:  # pyright: ignore[reportUnusedFunction] -- registered
@@ -123,6 +116,40 @@ def runs_router(live: Live, attachments: AttachmentStore) -> APIRouter:
         frames = with_heartbeat(events, live.heartbeat_seconds)
         headers = {**SSE_HEADERS, HIGH_WATER_HEADER: str(high_water)}
         return StreamingResponse(frames, media_type="text/event-stream", headers=headers)
+
+    return router
+
+
+def _start_router(live: Live, attachments: AttachmentStore) -> APIRouter:
+    """POST /runs: start a run, once per Idempotency-Key."""
+    router = APIRouter()
+
+    @router.post(
+        "/runs",
+        operation_id="startRun",
+        status_code=201,
+        description=(
+            "Starts a run (201). Send an `Idempotency-Key` (a UUID made when the owner presses Send): the same key "
+            "within 24 h starts nothing and answers 200 with the first run's id, so a retried send never starts a "
+            "second run."
+        ),
+        responses={
+            200: {"description": "The Idempotency-Key already started this run."},
+            422: {"description": "An unknown attachment id."},
+        },
+    )
+    async def start_run(  # pyright: ignore[reportUnusedFunction] -- registered
+        body: StartRun, response: Response, idempotency_key: Annotated[UUID | None, Header()] = None
+    ) -> RunStarted:
+        files = _attached(attachments, body.attachments)
+        first: list[RunEvent] = [AttachmentsEvent(kind="attachments", files=[a for a, _ in files])] if files else []
+        hub, model_prompt = live.running_hub(), prompt_with(body.prompt, files)
+        if idempotency_key is None:
+            return RunStarted(run_id=await hub.start_with(body.prompt, model_prompt, first))
+        started = await hub.start_once(str(idempotency_key), body.prompt, model_prompt, first)
+        if not started.created:
+            response.status_code = 200
+        return RunStarted(run_id=started.run_id)
 
     return router
 

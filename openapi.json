@@ -108,6 +108,10 @@
       "Health": {
         "description": "The daemon's answer to a liveness check.",
         "properties": {
+          "api_version": {
+            "title": "Api Version",
+            "type": "integer"
+          },
           "attachments": {
             "title": "Attachments",
             "type": "boolean"
@@ -125,6 +129,7 @@
         "required": [
           "status",
           "version",
+          "api_version",
           "attachments"
         ],
         "title": "Health",
@@ -826,7 +831,27 @@
         "summary": "List Runs"
       },
       "post": {
+        "description": "Starts a run (201). Send an `Idempotency-Key` (a UUID made when the owner presses Send): the same key within 24 h starts nothing and answers 200 with the first run's id, so a retried send never starts a second run.",
         "operationId": "startRun",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "idempotency-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -838,6 +863,9 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The Idempotency-Key already started this run."
+          },
           "201": {
             "content": {
               "application/json": {
