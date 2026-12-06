@@ -1,5 +1,6 @@
 """What a run tells the owner while it works: typed events and the one-line Turkish status."""
 
+from collections.abc import Sequence
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -64,8 +65,16 @@ class FinishedEvent(BaseModel):
     session_id: str
 
 
+class SteeredEvent(BaseModel):
+    """The owner's message reached the engine mid-run; it applies from the engine's next step."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["steered"]
+    text: str
+
+
 RunEvent = Annotated[
-    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | FinishedEvent,
+    StatusEvent | DeltaEvent | ToolEvent | ToolDoneEvent | LimitEvent | SteeredEvent | FinishedEvent,
     Field(discriminator="kind"),
 ]
 
@@ -95,6 +104,29 @@ def state_after(event: RunEvent) -> RunState | None:
     if isinstance(event, FinishedEvent):
         return "done" if event.ok else "failed"
     return None
+
+
+class SteerLedger:
+    """The owner's messages written to the engine, by id, until the engine reports taking each one in."""
+
+    def __init__(self) -> None:
+        self._waiting: dict[str, str] = {}  # message id -> text, in the order written
+
+    def sent(self, message_id: str, text: str) -> None:
+        """A message was written to the engine."""
+        self._waiting[message_id] = text
+
+    def taken(self, message_ids: Sequence[str]) -> list[SteeredEvent]:
+        """The engine took these messages in; one `steered` event for each that was waiting (a repeat gives none)."""
+        return [
+            SteeredEvent(kind="steered", text=self._waiting.pop(message_id))
+            for message_id in message_ids
+            if message_id in self._waiting
+        ]
+
+    def unsettled(self) -> list[str]:
+        """The texts written but not yet taken in, in the order written."""
+        return list(self._waiting.values())
 
 
 STOPPED_ANSWER = "Durduruldu"

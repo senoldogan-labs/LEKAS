@@ -17,7 +17,8 @@ struct DaemonError: Error, CustomStringConvertible {
     }
 }
 
-/// The Darwin-only transport to `lekasd` (docs/connectivity.md): REST over URLSession; LekasKit decodes the bodies.
+/// The Darwin-only transport to `lekasd` (docs/connectivity.md): REST over URLSession, and run events over SSE fed
+/// line by line to LekasKit's `ServerSentEventParser`; LekasKit decodes the bodies.
 struct DaemonClient: Sendable {
     let base: URL
     private let session: URLSession
@@ -32,11 +33,76 @@ struct DaemonClient: Sendable {
         session = URLSession(configuration: configuration)
     }
 
+    /// Starts a run for `prompt` and returns its id. Sent once: a retry could start a second run until the daemon
+    /// honours `Idempotency-Key` (docs/connectivity.md); the key is sent already so the seam is in place.
+    func startRun(prompt: String, idempotencyKey: UUID) async throws -> String {
+        var request = URLRequest(url: base.appending(path: "runs"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(idempotencyKey.uuidString, forHTTPHeaderField: "Idempotency-Key")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["prompt": prompt])
+        return try startedRunId(from: try await send(request, expecting: 201))
+    }
+
     /// The newest `limit` runs, newest first.
     func runs(limit: Int) async throws -> [RunSummary] {
         let url = base.appending(path: "runs").appending(queryItems: [URLQueryItem(name: "limit", value: "\(limit)")])
         let request = URLRequest(url: url)
         return try runSummaries(from: try await retrying(label: "GET /runs") { try await send(request, expecting: 200) })
+    }
+
+    /// Stops `runId`. A run that already ended answers 409: stopping is done either way.
+    func stopRun(_ runId: String) async throws {
+        var request = URLRequest(url: base.appending(path: "runs/\(runId)/stop"))
+        request.httpMethod = "POST"
+        do {
+            _ = try await send(request, expecting: 200)
+        } catch let error as DaemonError where error.status == 409 {
+            Self.log.info("stop of an ended run: \(runId, privacy: .public)")
+        }
+    }
+
+    /// Every event of `runId` after `after`, as the daemon streams them. Ends after `finished`, or early when the
+    /// daemon closes the stream (the caller resumes with the last seq).
+    func events(runId: String, after: Int) -> AsyncThrowingStream<NumberedRunEvent, any Error> {
+        let url = base.appending(path: "runs/\(runId)/events")
+            .appending(queryItems: [URLQueryItem(name: "after", value: "\(after)")])
+        let session = session
+        return AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    try await Self.stream(url: url, session: session) { continuation.yield($0) }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    private static func stream(
+        url: URL, session: URLSession, yield: (NumberedRunEvent) -> Void
+    ) async throws {
+        var request = URLRequest(url: url)
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        let (bytes, response) = try await transported("GET \(url.path())") { try await session.bytes(for: request) }
+        let status = (response as? HTTPURLResponse)?.statusCode
+        guard status == 200 else {
+            var body = Data()
+            for try await byte in bytes { body.append(byte) }
+            throw DaemonError(request: "GET \(url)", status: status, body: String(decoding: body, as: UTF8.self))
+        }
+        var parser = ServerSentEventParser()
+        var line: [UInt8] = []
+        for try await byte in bytes {
+            line.append(byte)
+            guard byte == 0x0A else { continue }
+            for frame in parser.feed(String(decoding: line, as: UTF8.self)) {
+                yield(try numberedRunEvent(from: frame))
+            }
+            line.removeAll(keepingCapacity: true)
+        }
     }
 
     private func send(_ request: URLRequest, expecting expected: Int) async throws -> Data {

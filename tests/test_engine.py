@@ -27,6 +27,7 @@ from lekas.core.runs import (
 )
 from lekas.core.status import StatusTracker
 from lekas.engine.claude import engine_options, run_prompt
+from lekas.engine.inbox import Inbox
 from lekas.engine.translate import run_events_of
 
 
@@ -144,7 +145,7 @@ async def test_a_live_run_on_the_owners_plan_streams_and_finishes(tmp_path: Path
     if os.environ.get("LEKAS_LIVE") != "1":
         pytest.skip("live runs use the owner's Claude plan: set LEKAS_LIVE=1 to run")
     options = engine_options(tmp_path, "sonnet", {}, [])
-    events: list[RunEvent] = [e async for e in run_prompt("Reply with exactly: LEKAS hazır", options)]
+    events: list[RunEvent] = [e async for e in run_prompt("Reply with exactly: LEKAS hazır", options, Inbox())]
     assert events[0] == StatusEvent(kind="status", text="Düşünüyor")
     assert any(isinstance(e, DeltaEvent) for e in events)
     finished = events[-1]

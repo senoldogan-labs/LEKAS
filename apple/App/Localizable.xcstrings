@@ -4,6 +4,9 @@
     "Ayarlar" : {
 
     },
+    "Ayarlar'dan Mac adresini gir" : {
+
+    },
     "Başarısız" : {
 
     },
@@ -13,13 +16,22 @@
     "Daha fazla" : {
 
     },
+    "Durdur" : {
+
+    },
     "Durduruldu" : {
+
+    },
+    "Gönder" : {
 
     },
     "LEKAS isteği yanıtlamadı" : {
 
     },
-    "LEKAS'ın çalıştığı Mac. Bu Mac'te: %@" : {
+    "LEKAS'a yaz" : {
+
+    },
+    "LEKAS'ın çalıştığı Mac. Mac'in kendisinde: %@" : {
 
     },
     "Mac adresi" : {
@@ -29,6 +41,9 @@
 
     },
     "Mac'e ulaşılamıyor" : {
+
+    },
+    "Mac'in Tailscale adresi" : {
 
     },
     "Ne yapalım?" : {

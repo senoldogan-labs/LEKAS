@@ -33,3 +33,16 @@ public struct RunSummary: Equatable, Sendable, Decodable, Identifiable {
 public func runSummaries(from body: Data) throws -> [RunSummary] {
     try JSONDecoder().decode([RunSummary].self, from: body)
 }
+
+/// The body of `POST /runs` (201): the id of the run that started.
+public func startedRunId(from body: Data) throws -> String {
+    try JSONDecoder().decode(RunStarted.self, from: body).runId
+}
+
+struct RunStarted: Decodable {
+    let runId: String
+
+    enum CodingKeys: String, CodingKey {
+        case runId = "run_id"
+    }
+}

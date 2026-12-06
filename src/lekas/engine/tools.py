@@ -18,6 +18,7 @@ from lekas.core.runs import RunEvent
 from lekas.desktop.session import DesktopSession
 from lekas.desktop.tools import desktop_tools
 from lekas.engine.claude import engine_options, run_prompt
+from lekas.engine.inbox import Inboxes
 from lekas.memory.tools import MemoryBook, memory_tools
 
 SERVER = "lekas"
@@ -26,9 +27,9 @@ type OpenMemory = Callable[[], AbstractAsyncContextManager[MemoryBook]]  # opens
 
 
 def tool_runner(
-    chrome: SharedChrome, browsers: RunBrowsers, memory: OpenMemory, workdir: Path, model: str
+    chrome: SharedChrome, browsers: RunBrowsers, memory: OpenMemory, workdir: Path, model: str, inboxes: Inboxes
 ) -> Callable[[str, str], AsyncIterator[RunEvent]]:
-    """A runner whose runs have LEKAS's browser, computer-use and memory tools next to Claude Code's built-in ones."""
+    """A runner whose runs have LEKAS's tools next to Claude Code's, and read steering messages from `inboxes`."""
 
     async def run(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         browser = RunBrowser(chrome, RUN_LIMITS)
@@ -42,7 +43,8 @@ def tool_runner(
                 ]
                 server = create_sdk_mcp_server(SERVER, tools=tools)
                 names = [f"mcp__{SERVER}__{tool.name}" for tool in tools]
-                async for event in run_prompt(prompt, engine_options(workdir, model, {SERVER: server}, names)):
+                options = engine_options(workdir, model, {SERVER: server}, names)
+                async for event in run_prompt(prompt, options, inboxes.inbox(run_id)):
                     yield event
         finally:
             browsers.remove(run_id)

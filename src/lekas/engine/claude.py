@@ -6,19 +6,26 @@ CLI never switches to per-token billing, and `setting_sources=[]` keeps the owne
 CLAUDE.md files out of LEKAS's runs. Tool search is off: with it the CLI shows LEKAS's MCP tools by name only, and the
 model guessed their arguments wrong on the first call of every live run (one lost turn each); the dozen schemas cost
 little next to that.
+
+Steering: the prompt is streaming input, so `Query.stream_input` writes each message the owner types to the CLI at
+once; Claude Code takes it into the turn under way at its next step, without an interrupt. `--replay-user-messages`
+echoes it back by our id (then `steered` is recorded); one that lands after the last step gets a turn of its own.
 """
 
 import asyncio
 import time
-from collections.abc import AsyncIterator
+import uuid
+from collections.abc import AsyncGenerator, AsyncIterable, AsyncIterator
 from pathlib import Path
+from typing import Protocol
 
-from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, Message, query
+from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, Message, ResultMessage, UserMessage, query
 
 from lekas.core.batching import TEXT_BATCH_BYTES, TEXT_WINDOW_SECONDS, TextBatcher
 from lekas.core.instructions import INSTRUCTIONS
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
 from lekas.core.status import StatusTracker
+from lekas.engine.inbox import Inbox
 from lekas.engine.translate import run_events_of
 
 BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Task", "TodoWrite")
@@ -41,7 +48,47 @@ def engine_options(
         allowed_tools=[*BUILT_IN_TOOLS, *extra_tools],
         permission_mode="bypassPermissions",
         env={"ANTHROPIC_API_KEY": "", "ENABLE_TOOL_SEARCH": "false"},  # see the module docstring
+        extra_args={"replay-user-messages": None},  # the echo that tells us the agent took a steering message in
     )
+
+
+class SdkQuery(Protocol):
+    """The SDK's `query`, as the engine uses it: streaming input in, messages out."""
+
+    def __call__(
+        self, *, prompt: AsyncIterable[dict[str, object]], options: ClaudeAgentOptions
+    ) -> AsyncIterator[Message]: ...
+
+
+def _user_message(message_id: str, text: str) -> dict[str, object]:
+    return {
+        "type": "user",
+        "uuid": message_id,
+        "session_id": "",
+        "message": {"role": "user", "content": text},
+        "parent_tool_use_id": None,
+    }
+
+
+async def _input(prompt: str, inbox: Inbox) -> AsyncIterator[dict[str, object]]:
+    """The prompt, then each message the owner puts in the inbox, until the inbox closes."""
+    yield _user_message(str(uuid.uuid4()), prompt)
+    while (steer := await inbox.next()) is not None:
+        yield _user_message(steer.message_id, steer.text)
+
+
+def _taken_in(message: Message, inbox: Inbox) -> list[RunEvent]:
+    """`steered` events for the owner's messages this SDK message reports as taken in."""
+    if isinstance(message, UserMessage) and message.uuid is not None:
+        return list(inbox.taken([message.uuid]))
+    if isinstance(message, ResultMessage):
+        return list(inbox.taken(message.user_message_uuids or []))
+    return []
+
+
+def _is_last_result(message: Message, inbox: Inbox) -> bool:
+    """An error result ends the run; a success does too, unless a message is still owed a turn of its own."""
+    return isinstance(message, ResultMessage) and (message.is_error or not inbox.awaiting_turn())
 
 
 async def _next(messages: AsyncIterator[Message]) -> Message | None:
@@ -64,11 +111,34 @@ def _batched(message: Message, status: StatusTracker, batcher: TextBatcher) -> l
     return [out for event in run_events_of(message, status) for out in batcher.push(event, time.monotonic())]
 
 
-async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent]:
+def _step(message: Message, inbox: Inbox, status: StatusTracker, batcher: TextBatcher) -> tuple[list[RunEvent], bool]:
+    """The events one SDK message stands for, and whether it is the run's last (a result owing a turn is hidden)."""
+    now = time.monotonic()
+    steered = [out for event in _taken_in(message, inbox) for out in batcher.push(event, now)]
+    last = _is_last_result(message, inbox)
+    if isinstance(message, ResultMessage) and not last:
+        return steered, False
+    if last:
+        inbox.close()  # before the next await: nothing more may be written to a run that is ending
+    return [*steered, *_batched(message, status, batcher)], last
+
+
+async def _close(messages: AsyncIterator[Message], pending: asyncio.Task[Message | None] | None, inbox: Inbox) -> None:
+    """End the run's input and the SDK: the CLI stays up with its input open until the SDK is closed."""
+    inbox.close()
+    if pending is not None and not pending.done():
+        pending.cancel()
+        await asyncio.wait({pending})  # the cancellation reaches the SDK's own cleanup
+    if isinstance(messages, AsyncGenerator):
+        await messages.aclose()
+
+
+async def run_events(messages: AsyncIterator[Message], inbox: Inbox) -> AsyncIterator[RunEvent]:
     """The run's events for a stream of SDK messages: the status line, then batched text, tools and the result.
 
     Text deltas are batched (`TextBatcher`): when text waits and no message arrives, the wait ends at the batch's
-    deadline, so a pause in the model never holds text back.
+    deadline, so a pause in the model never holds text back. Messages the owner put in `inbox` are recorded as
+    `steered` when the agent takes them in; a success result that leaves one owed a turn does not end the run.
     """
     batcher = TextBatcher(TEXT_WINDOW_SECONDS, TEXT_BATCH_BYTES)
     status = StatusTracker()
@@ -85,17 +155,24 @@ async def run_events(messages: AsyncIterator[Message]) -> AsyncIterator[RunEvent
             message = pending.result()
             if message is None:
                 break
-            for event in _batched(message, status, batcher):
+            events, last = _step(message, inbox, status, batcher)
+            for event in events:
                 yield event
+            if last:
+                break
         for event in batcher.flush(time.monotonic()):
             yield event
     finally:
-        if pending is not None and not pending.done():
-            pending.cancel()
-            await asyncio.wait({pending})  # the cancellation reaches the SDK's own cleanup
+        await _close(messages, pending, inbox)
 
 
-async def run_prompt(prompt: str, options: ClaudeAgentOptions) -> AsyncIterator[RunEvent]:
-    """Run one prompt to its end, yielding the status line, answer pieces, tool calls and the final result."""
-    async for event in run_events(query(prompt=prompt, options=options)):
+async def run_prompt(
+    prompt: str, options: ClaudeAgentOptions, inbox: Inbox, sdk_query: SdkQuery = query
+) -> AsyncIterator[RunEvent]:
+    """Run one prompt to its end, yielding the status line, answer pieces, tool calls and the final result.
+
+    Messages the owner puts in `inbox` meanwhile reach the agent at its next step; each is recorded as `steered` when
+    the agent takes it in. The inbox closes when the run ends; what the agent never took in stays in `leftover()`.
+    """
+    async for event in run_events(sdk_query(prompt=_input(prompt, inbox), options=options), inbox):
         yield event

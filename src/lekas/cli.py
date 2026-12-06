@@ -12,6 +12,7 @@ import uvicorn
 from lekas.browser.registry import RunBrowsers
 from lekas.browser.shared import SharedChrome
 from lekas.core.evals import Tag
+from lekas.engine.inbox import Inboxes
 from lekas.engine.tools import tool_runner
 from lekas.evals.command import EvalArguments, run_eval
 from lekas.server.app import create_app
@@ -39,7 +40,9 @@ def engine_runner(home: Path, browsers: RunBrowsers) -> Runner:
     def memory() -> MemoryStore:
         return MemoryStore(database)
 
-    return tool_runner(SharedChrome(home / "browser" / "profile"), browsers, memory, home / "work", ENGINE_MODEL)
+    return tool_runner(
+        SharedChrome(home / "browser" / "profile"), browsers, memory, home / "work", ENGINE_MODEL, Inboxes()
+    )
 
 
 def openapi_json() -> str:
