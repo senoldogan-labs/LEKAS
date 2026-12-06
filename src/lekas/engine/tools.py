@@ -28,9 +28,7 @@ type OpenMemory = Callable[[], AbstractAsyncContextManager[MemoryBook]]  # opens
 def tool_runner(
     chrome: SharedChrome, memory: OpenMemory, workdir: Path, model: str, inboxes: Inboxes
 ) -> Callable[[str, str], AsyncIterator[RunEvent]]:
-    """A runner whose runs have LEKAS's browser, computer-use and memory tools next to Claude Code's built-in ones.
-
-    Each run reads the owner's steering messages from its inbox in `inboxes`."""
+    """A runner whose runs have LEKAS's tools next to Claude Code's, and read steering messages from `inboxes`."""
 
     async def run(run_id: str, prompt: str) -> AsyncIterator[RunEvent]:
         browser = RunBrowser(chrome, RUN_LIMITS)

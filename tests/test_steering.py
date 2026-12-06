@@ -1,8 +1,4 @@
-"""The owner steers a run while it works: the engine hands messages to the agent without restarting it.
-
-The SDK boundary is scripted (`FakeSdk` reads the prompt stream the way `Query.stream_input` does and answers with what
-Claude Code sends); everything on our side of it is real. One opt-in live test steers a real run.
-"""
+"""The owner steers a working run. The SDK boundary is scripted (`FakeSdk`); the rest is real, plus one live test."""
 
 import asyncio
 import contextlib

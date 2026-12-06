@@ -7,12 +7,9 @@ CLAUDE.md files out of LEKAS's runs. Tool search is off: with it the CLI shows L
 model guessed their arguments wrong on the first call of every live run (one lost turn each); the dozen schemas cost
 little next to that.
 
-The owner can steer a run while it works. The prompt goes to the SDK as streaming input: an async iterable whose
-messages `Query.stream_input` (claude_agent_sdk/_internal/query.py) writes to the CLI's stdin the moment it yields
-them, with no wait for the turn to end. Claude Code takes a message that arrives mid-turn into the turn under way as a
-queued command, at its next step; it does not interrupt (only the `interrupt` control request does). With
-`--replay-user-messages` it echoes each message back by the id we gave it: that is when `steered` is recorded, and a
-result's `user_message_uuids` says the same. A message that lands after the turn's last step gets a turn and result.
+Steering: the prompt is streaming input, so `Query.stream_input` writes each message the owner types to the CLI at
+once; Claude Code takes it into the turn under way at its next step, without an interrupt. `--replay-user-messages`
+echoes it back by our id (then `steered` is recorded); one that lands after the last step gets a turn of its own.
 """
 
 import asyncio
@@ -115,10 +112,7 @@ def _batched(message: Message, status: StatusTracker, batcher: TextBatcher) -> l
 
 
 def _step(message: Message, inbox: Inbox, status: StatusTracker, batcher: TextBatcher) -> tuple[list[RunEvent], bool]:
-    """The events one SDK message stands for, and whether it is the run's last.
-
-    A success result that leaves a steering message owed a turn of its own is not shown: the run goes on.
-    """
+    """The events one SDK message stands for, and whether it is the run's last (a result owing a turn is hidden)."""
     now = time.monotonic()
     steered = [out for event in _taken_in(message, inbox) for out in batcher.push(event, now)]
     last = _is_last_result(message, inbox)

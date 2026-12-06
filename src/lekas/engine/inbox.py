@@ -1,8 +1,4 @@
-"""The owner's messages to a run that is working: a queue the engine reads, and a record of what it has taken in.
-
-What the owner types while a run works is put here; the engine writes it to Claude Code, which takes it into the turn
-under way (see `engine/claude.py`). What is still queued, or written but not taken in, when the run ends is `leftover`.
-"""
+"""The owner's messages to a working run: a queue the engine reads (see `engine/claude.py`), and what it took in."""
 
 import asyncio
 import uuid
