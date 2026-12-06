@@ -7,18 +7,33 @@ struct ChatScreen: View {
     let model: ChatModel
     /// A run picked in the sidebar: the transcript scrolls to its turn.
     let focus: String?
-    @State private var draft = ""
+    /// Kept across restarts (components.md, Composer).
+    @AppStorage("composerDraft") private var draft = ""
+    @FocusState private var isComposing: Bool
+    @Namespace private var glassSpace
+    @State private var position = ScrollPosition(edge: .bottom)
+    @State private var isFarFromBottom = false
+    @State private var sends = 0
+    /// The home indicator's inset, or the keyboard's height while it is up.
+    @State private var bottomSafeArea: CGFloat = 0
 
     var body: some View {
         Group {
             if model.hasLoaded, !model.turns.isEmpty {
-                Transcript(turns: model.turns, focus: focus)
+                Transcript(turns: model.turns, focus: focus, position: $position, isFarFromBottom: $isFarFromBottom)
+                #if os(iOS)
+                    .scrollDismissesKeyboard(.interactively)
+                    .onTapGesture { isComposing = false }
+                #endif
             } else {
                 empty
             }
         }
         .background(Tokens.bgCanvas)
-        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+        .safeAreaBar(edge: .bottom, spacing: 0) { bottomBar }
+        #if os(iOS)
+            .sensoryFeedback(.impact(weight: .light), trigger: sends)
+        #endif
     }
 
     private var empty: some View {
@@ -36,49 +51,93 @@ struct ChatScreen: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(model.hasLoaded ? 1 : 0)
+        #if os(iOS)
+            .contentShape(.rect)
+            .onTapGesture { isComposing = false }
+        #endif
     }
 
-    /// A plain composer until the designed one lands.
-    private var composer: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField("LEKAS'a yaz", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain)
-                .lineLimit(1...10)
-                .onSubmit(send)
-            if model.activeRunId == nil {
-                Button("Gönder", systemImage: "arrow.up", action: send).labelStyle(.iconOnly)
-            } else {
-                Button("Durdur", systemImage: "stop.fill") { Task { await model.stop() } }.labelStyle(.iconOnly)
+    /// The composer with the jump button above it, in one glass container: on the iPhone the button morphs out of
+    /// the composer's glass; on the Mac it fades (tokens.md, Motion).
+    private var bottomBar: some View {
+        GlassEffectContainer(spacing: 12) {
+            Composer(
+                draft: $draft, isFocused: $isComposing, isRunning: model.activeRunId != nil, send: send,
+                stop: { Task { await model.stop() } }
+            )
+            .glassEffectID("composer", in: glassSpace)
+            .overlay(alignment: .top) {
+                if isFarFromBottom {
+                    JumpButton(status: runningStatus, action: jumpToLatest)
+                        .glassEffectID("jump", in: glassSpace)
+                        .offset(y: -(Tokens.Radius.jumpButton + 10))
+                    #if os(macOS)
+                        .transition(.opacity)
+                    #endif
+                }
             }
         }
-        .padding(12)
-        .background(Tokens.bgRaised, in: .rect(cornerRadius: Tokens.Radius.composer, style: .continuous))
-        .padding(16)
+        #if os(iOS)
+            .animation(.smooth, value: isFarFromBottom)
+        #else
+            .animation(Tokens.house(0.18), value: isFarFromBottom)
+        #endif
         .frame(maxWidth: Tokens.Spacing.macColumnMaxWidth)
+        .padding(.horizontal, Self.sideInset)
+        .padding(.bottom, Self.bottomInset(safeArea: bottomSafeArea))
+        .padding(.top, 8)
+        .onGeometryChange(for: CGFloat.self, of: \.safeAreaInsets.bottom) { bottomSafeArea = $1 }
+    }
+
+    /// The status of the run in flight; while text streams the capsule says `Yazıyor`.
+    private var runningStatus: ChatStatus? {
+        guard let turn = model.turns.last(where: { $0.end == nil }) else { return nil }
+        return turn.status ?? .thinking
+    }
+
+    private func jumpToLatest() {
+        withAnimation(Tokens.house(0.35)) { position.scrollTo(edge: .bottom) }
     }
 
     private func send() {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !prompt.isEmpty else { return }
         draft = ""
+        sends += 1
+        position.scrollTo(edge: .bottom)
         Task { await model.send(prompt) }
     }
+
+    #if os(iOS)
+        private static let sideInset: CGFloat = 12
+        /// 21 above the screen's bottom edge over the home indicator, 8 above the keyboard (components.md, Composer).
+        private static func bottomInset(safeArea: CGFloat) -> CGFloat {
+            safeArea > keyboardThreshold ? 8 : 21 - safeArea
+        }
+        /// Taller than any home indicator inset, shorter than any keyboard.
+        private static let keyboardThreshold: CGFloat = 100
+    #else
+        private static let sideInset: CGFloat = 16
+        private static func bottomInset(safeArea: CGFloat) -> CGFloat { 16 }
+    #endif
 }
 
-/// The turns in a lazy stack keyed by run id. It appears once it sits at the bottom (no visible jump when the chat
-/// opens), follows the bottom without animation while the owner is within 80 pt of it, and stays put when the owner
-/// has scrolled up.
+/// The turns keyed by run id. It appears once it sits at the bottom (no visible jump when the chat opens), follows the
+/// bottom without animation, and stays put once the owner has scrolled up. A plain `VStack`: on macOS 26 a
+/// `LazyVStack` scrolled away from a growing bottom turn spins in layout at 100 % CPU and never recovers (reproduced
+/// 6 times; gone with `VStack`). The chat holds the last 20 runs, and each turn is equatable.
 struct Transcript: View {
     let turns: [Turn]
     let focus: String?
-    @State private var position = ScrollPosition(edge: .bottom)
+    @Binding var position: ScrollPosition
+    /// More than one screen above the bottom: the jump button shows.
+    @Binding var isFarFromBottom: Bool
     @State private var isFollowing = true
     @State private var isPlaced = false
-    @State private var isOwnerScrolling = false
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: Tokens.Spacing.betweenTurns) {
+            VStack(alignment: .leading, spacing: Tokens.Spacing.betweenTurns) {
                 ForEach(turns) { TurnView(turn: $0).equatable() }
             }
             .scrollTargetLayout()
@@ -97,15 +156,8 @@ struct Transcript: View {
         .scrollEdgeEffectStyle(.soft, for: .bottom)
         .defaultScrollAnchor(.bottom, for: .initialOffset)
         .defaultScrollAnchor(isFollowing ? .bottom : .top, for: .sizeChanges)
-        .onScrollPhaseChange { _, phase in isOwnerScrolling = phase == .interacting || phase == .decelerating }
-        // Only the owner's own scroll stops following: a large chunk landing at the bottom must not.
-        .onScrollGeometryChange(for: Bool.self, of: Self.isNearBottom) { _, near in
-            if near || isOwnerScrolling { isFollowing = near }
-            if near { isPlaced = true }
-        }
-        // The size-change anchor misses the lazy stack's late height corrections (a table measured after it lands).
-        .onScrollGeometryChange(for: CGFloat.self, of: \.contentSize.height) { _, _ in
-            if isFollowing { position.scrollTo(edge: .bottom) }
+        .onScrollGeometryChange(for: ScrollFacts.self, of: ScrollFacts.init) { old, new in
+            follow(from: old, to: new)
         }
         .opacity(isPlaced ? 1 : 0)
         .task {
@@ -118,7 +170,32 @@ struct Transcript: View {
         }
     }
 
-    private static func isNearBottom(_ geometry: ScrollGeometry) -> Bool {
-        geometry.contentSize.height - geometry.visibleRect.maxY < 80
+    /// Following stops only when the bottom moves away while the content keeps its height, which the owner's own
+    /// scroll (any input device, a Mac wheel reports no phase) or a picked run does; text growing, a block re-flowing
+    /// or the window settling never stops it. Back within 80 pt of the bottom, it resumes.
+    private func follow(from old: ScrollFacts, to new: ScrollFacts) {
+        if new.contentHeight == old.contentHeight, new.distanceFromBottom > old.distanceFromBottom + 0.5 {
+            isFollowing = false
+        }
+        if new.distanceFromBottom < 80 {
+            (isFollowing, isPlaced) = (true, true)
+        }
+        let far = new.distanceFromBottom > new.visibleHeight
+        if far != isFarFromBottom { isFarFromBottom = far }
+        // The size-change anchor alone misses late height corrections (a table measured after it lands).
+        if new.contentHeight != old.contentHeight, isFollowing { position.scrollTo(edge: .bottom) }
+    }
+}
+
+/// What following reads from the scroll view.
+struct ScrollFacts: Equatable {
+    let distanceFromBottom: CGFloat
+    let contentHeight: CGFloat
+    let visibleHeight: CGFloat
+
+    init(_ geometry: ScrollGeometry) {
+        distanceFromBottom = geometry.contentSize.height - geometry.visibleRect.maxY
+        contentHeight = geometry.contentSize.height
+        visibleHeight = geometry.visibleRect.height
     }
 }

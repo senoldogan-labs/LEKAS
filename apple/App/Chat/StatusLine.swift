@@ -12,10 +12,10 @@ struct StatusLine: View {
 
     var body: some View {
         HStack(spacing: Self.faceGap) {
-            Face(pose: isWaiting ? .waiting : .working, size: Self.faceSize)
+            Face(pose: Self.isWaiting(status) ? .waiting : .working, size: Self.faceSize)
             ShimmerText(
-                text: label, color: isWaiting ? Tokens.signalWaiting : Tokens.inkSecondary,
-                isAnimating: !isWaiting && !reduceMotion && isOnScreen && scenePhase == .active)
+                text: Self.label(of: status), color: Self.isWaiting(status) ? Tokens.signalWaiting : Tokens.inkSecondary,
+                isAnimating: !Self.isWaiting(status) && !reduceMotion && isOnScreen && scenePhase == .active)
             Spacer(minLength: 8)
             TimelineView(.periodic(from: startedAt, by: 1)) { context in
                 let seconds = Int(context.date.timeIntervalSince(startedAt))
@@ -30,14 +30,16 @@ struct StatusLine: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var isWaiting: Bool {
+    /// Whether the run waits on something outside it (the usage limit, the owner): the face waits, no shimmer.
+    static func isWaiting(_ status: ChatStatus) -> Bool {
         switch status {
         case .waitingForLimit, .heldByOwner: true
         case .thinking, .writing, .working: false
         }
     }
 
-    private var label: Text {
+    /// The status in the owner's words, with the target the daemon names.
+    static func label(of status: ChatStatus) -> Text {
         switch status {
         case .thinking: Text("Düşünüyor")
         case .writing: Text("Yazıyor")

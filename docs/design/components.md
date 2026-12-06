@@ -171,8 +171,8 @@ AX sizes: one chip per line, full width, label wraps to 2 lines.
 | Idle, empty | `LEKAS'a yaz` | send, disabled |
 | Typing | — | send |
 | Sending (button press) | field clears, keeps focus | send glyph scales to 0.9 for 0.12 s |
-| Running, empty | `Yönlendir ya da ekle` | stop |
-| Running, typed | — | stop and send side by side, 8 apart; send steers the run |
+| Running, empty | `LEKAS'a yaz` | stop |
+| Running, typed | — | stop and send side by side, 8 apart; send starts another run (the daemon cannot steer a run yet) |
 | Offline (`Bağlantı yok`, `Mac'e ulaşılamıyor`) | `LEKAS'a yaz` | send stays enabled: the message goes to the outbox as `Gönderilecek` |
 | Device unpaired (401) | `Bağlantı kaldırıldı` | send disabled; field read-only |
 
@@ -190,6 +190,13 @@ Send ↔ stop swap: `.symbolEffect(.replace)` 0.18 s. Accessibility labels `Gön
 Keys: iPhone Return = newline (a hardware keyboard behaves like the Mac). Mac Return sends, ⇧Return newline, ⌘.
 stops, Esc stops only when the field is empty, ↑ in an empty field edits the last message, ⌘L focuses the composer.
 Drafts survive app restarts.
+
+**Jump to the newest message.** Shown once the owner is more than one screen above the bottom, 10 above the
+composer, centred: a glass circle 44 / 32 with `arrow.down` (`En yeni mesaja git`). While a run works it widens into
+a capsule with the face (16 / 14) and the run's status in `ink.primary`, which changes only when the status does.
+Tap: animated scroll to the bottom, and following resumes. Following stops only when the owner moves the view away
+from the bottom (the content keeping its height); a growing answer or a re-flowing block never stops it.
+iPhone: a scroll drags the keyboard down (`.interactively`) and a tap on the transcript dismisses it.
 
 ## Code block
 
