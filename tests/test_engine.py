@@ -11,6 +11,7 @@ from claude_agent_sdk import (
     ResultMessage,
     StreamEvent,
     TextBlock,
+    ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
@@ -22,6 +23,7 @@ from lekas.core.runs import (
     LimitEvent,
     RunEvent,
     StatusEvent,
+    ThinkingEvent,
     ToolDoneEvent,
     ToolEvent,
 )
@@ -29,6 +31,8 @@ from lekas.core.status import StatusTracker
 from lekas.engine.claude import engine_options, run_prompt
 from lekas.engine.inbox import Inbox
 from lekas.engine.translate import run_events_of
+
+PAGE = "[t1] Jobs | https://www.duunitori.fi/tyopaikat?q=x\n- link [e1]"
 
 
 def test_a_text_delta_becomes_an_answer_piece() -> None:
@@ -59,8 +63,24 @@ def test_a_tool_call_sets_the_status_and_is_recorded_short() -> None:
     )
     assert run_events_of(message, StatusTracker()) == [
         StatusEvent(kind="status", text="Web'de aranıyor"),
-        ToolEvent(kind="tool", tool_id="t1", tool="WebSearch", summary='{"query": "a b"}', label="Web'de aranıyor"),
+        ToolEvent(
+            kind="tool",
+            tool_id="t1",
+            tool="WebSearch",
+            summary='{"query": "a b"}',
+            label="Web'de aranıyor",
+            input='{"query": "a   b"}',
+        ),
     ]
+
+
+def test_thinking_is_its_own_event_and_an_empty_one_is_dropped() -> None:
+    thoughts = [
+        ThinkingBlock(thinking=" Önce sayfayı açmalıyım. ", signature="s"),
+        ThinkingBlock(thinking="", signature="s"),
+    ]
+    message = AssistantMessage(content=[*thoughts], model="claude-sonnet-5-5")
+    assert run_events_of(message, StatusTracker()) == [ThinkingEvent(kind="thinking", text="Önce sayfayı açmalıyım.")]
 
 
 def test_tool_results_report_success_and_failure() -> None:
@@ -71,8 +91,8 @@ def test_tool_results_report_success_and_failure() -> None:
         ]
     )
     assert run_events_of(message, StatusTracker()) == [
-        ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True),
-        ToolDoneEvent(kind="tool_done", tool_id="t2", ok=False),
+        ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True, output="ok"),
+        ToolDoneEvent(kind="tool_done", tool_id="t2", ok=False, output="boom"),
     ]
 
 
@@ -122,18 +142,19 @@ def test_a_repeated_status_is_not_sent_again_and_the_page_is_learnt_from_the_ans
             summary='{"url": "https://www.duunitori.fi/tyopaikat?q=x"}',
             label="Sayfa açılıyor",
             target="duunitori.fi",
+            input='{"url": "https://www.duunitori.fi/tyopaikat?q=x"}',
         ),
     ]
     answer = UserMessage(
         content=[
             ToolResultBlock(
                 tool_use_id="t1",
-                content=[{"type": "text", "text": "[t1] Jobs | https://www.duunitori.fi/tyopaikat?q=x\n- link [e1]"}],
+                content=[{"type": "text", "text": PAGE}],
             )
         ]
     )
     assert run_events_of(answer, status) == [
-        ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True),
+        ToolDoneEvent(kind="tool_done", tool_id="t1", ok=True, output=PAGE),
         StatusEvent(
             kind="status", text="Düşünüyor", target=None
         ),  # no tool is in flight: the model is what is waited on

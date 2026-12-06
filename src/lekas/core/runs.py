@@ -35,6 +35,7 @@ class ToolEvent(BaseModel):
     summary: str
     label: str | None = None  # the Turkish line of the call ("Sayfa açılıyor"); None in runs recorded before it
     target: str | None = None  # the host or app the call acts on, when known and safe to show
+    input: str | None = None  # the whole input as JSON, cut at DETAIL_LIMIT, for the opened chip
 
 
 class ToolDoneEvent(BaseModel):
@@ -44,6 +45,15 @@ class ToolDoneEvent(BaseModel):
     kind: Literal["tool_done"]
     tool_id: str
     ok: bool
+    output: str | None = None  # what the tool answered (text parts), cut at DETAIL_LIMIT, for the opened chip
+
+
+class ThinkingEvent(BaseModel):
+    """The model's summarized thinking before a step, shown folded under "Düşünce"."""
+
+    model_config = ConfigDict(frozen=True)
+    kind: Literal["thinking"]
+    text: str
 
 
 class LimitEvent(BaseModel):
@@ -104,6 +114,7 @@ RunEvent = Annotated[
     | DeltaEvent
     | ToolEvent
     | ToolDoneEvent
+    | ThinkingEvent
     | LimitEvent
     | SteeredEvent
     | SteerDroppedEvent
@@ -203,6 +214,14 @@ def handback_note(url: str | None) -> str:
 
 
 WRITING_STATUS = "Yazıyor"
+
+
+DETAIL_LIMIT = 4000
+
+
+def cut_detail(text: str, limit: int) -> str:
+    """A tool's input or output kept as written (lines and all), cut to `limit` characters."""
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def summarize_input(text: str, limit: int) -> str:

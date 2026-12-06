@@ -9,6 +9,7 @@ from claude_agent_sdk import (
     RateLimitEvent,
     ResultMessage,
     StreamEvent,
+    ThinkingBlock,
     ToolResultBlock,
     ToolUseBlock,
     UserMessage,
@@ -16,12 +17,15 @@ from claude_agent_sdk import (
 from pydantic import BaseModel, ConfigDict, ValidationError
 
 from lekas.core.runs import (
+    DETAIL_LIMIT,
     DeltaEvent,
     FinishedEvent,
     LimitEvent,
     RunEvent,
+    ThinkingEvent,
     ToolDoneEvent,
     ToolEvent,
+    cut_detail,
     summarize_input,
 )
 from lekas.core.status import StatusTracker
@@ -59,22 +63,27 @@ def _from_stream(message: StreamEvent) -> list[RunEvent]:
 def _from_assistant(message: AssistantMessage, status: StatusTracker) -> list[RunEvent]:
     events: list[RunEvent] = []
     for block in message.content:
+        if isinstance(block, ThinkingBlock) and block.thinking.strip():
+            events.append(ThinkingEvent(kind="thinking", text=block.thinking.strip()))
         if isinstance(block, ToolUseBlock):
-            summary = summarize_input(json.dumps(block.input, ensure_ascii=False), SUMMARY_LIMIT)
-            line = status.on_tool_use(block.id, block.name, block.input)
-            events.extend([line] if line is not None else [])
-            shown = status.current
-            events.append(
-                ToolEvent(
-                    kind="tool",
-                    tool_id=block.id,
-                    tool=block.name,
-                    summary=summary,
-                    label=shown.text,
-                    target=shown.target,
-                )
-            )
+            events.extend(_tool_use(block, status))
     return events
+
+
+def _tool_use(block: ToolUseBlock, status: StatusTracker) -> list[RunEvent]:
+    written = json.dumps(block.input, ensure_ascii=False)
+    line = status.on_tool_use(block.id, block.name, block.input)
+    shown = status.current
+    tool = ToolEvent(
+        kind="tool",
+        tool_id=block.id,
+        tool=block.name,
+        summary=summarize_input(written, SUMMARY_LIMIT),
+        label=shown.text,
+        target=shown.target,
+        input=cut_detail(written, DETAIL_LIMIT),
+    )
+    return [*([line] if line is not None else []), tool]
 
 
 def _result_text(block: ToolResultBlock) -> str:
@@ -88,7 +97,15 @@ def _from_user(message: UserMessage, status: StatusTracker) -> list[RunEvent]:
     if isinstance(message.content, str):
         return []
     results = [block for block in message.content if isinstance(block, ToolResultBlock)]
-    done: list[RunEvent] = [ToolDoneEvent(kind="tool_done", tool_id=b.tool_use_id, ok=not b.is_error) for b in results]
+    done: list[RunEvent] = [
+        ToolDoneEvent(
+            kind="tool_done",
+            tool_id=b.tool_use_id,
+            ok=not b.is_error,
+            output=cut_detail(_result_text(b), DETAIL_LIMIT),
+        )
+        for b in results
+    ]
     lines = [status.on_tool_result(block.tool_use_id, _result_text(block)) for block in results]
     return [*done, *(line for line in lines if line is not None)]
 
