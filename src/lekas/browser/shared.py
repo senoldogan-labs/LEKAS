@@ -8,7 +8,7 @@ run: it closes only the tabs that run opened.
 import asyncio
 from pathlib import Path
 
-from playwright.async_api import BrowserContext, Playwright, async_playwright
+from playwright.async_api import BrowserContext, Page, Playwright, async_playwright
 
 from lekas.browser.act import StepLimits
 from lekas.browser.chrome import launch_chrome
@@ -82,9 +82,13 @@ class RunBrowser:
             self._session = session
         return self._session
 
+    def current_page(self) -> Page | None:
+        """The run's current tab, or None when it has none."""
+        return None if self._session is None else self._session.current_page()
+
     def current_url(self) -> str | None:
         """The URL of the run's current tab, or None when it has none."""
-        page = None if self._session is None else self._session.current_page()
+        page = self.current_page()
         return None if page is None else page.url
 
     def hold(self) -> bool:

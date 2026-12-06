@@ -12,6 +12,7 @@ from lekas.core.models import Health, health_of
 from lekas.engine.inbox import Inboxes
 from lekas.server.attachment_routes import attachments_router
 from lekas.server.hub import RunHub, Runner
+from lekas.server.input_routes import input_router
 from lekas.server.memory_routes import memory_router
 from lekas.server.routes import Live, runs_router, steer_router
 from lekas.server.screen_routes import screen_router
@@ -51,5 +52,6 @@ def create_app(
     app.include_router(steer_router(live))
     app.include_router(screen_router(live, browsers))
     app.include_router(takeover_router(live, browsers))
+    app.include_router(input_router(live, browsers))
     app.include_router(memory_router(home / "lekas.sqlite3"))
     return app

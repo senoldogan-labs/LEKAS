@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Dokun</title>
+<style>
+  body { margin: 0; }
+  #out { position: fixed; top: 0; left: 0; }
+  #tap { position: absolute; left: 100px; top: 200px; width: 120px; height: 60px; }
+  #field { position: absolute; left: 100px; top: 300px; width: 200px; }
+  #tall { position: absolute; top: 400px; height: 3000px; width: 1px; }
+</style></head>
+<body>
+<div id="out"></div>
+<button id="tap" onclick="note('tap')">Dokun</button>
+<input id="field" onkeydown="if (event.key === 'Enter') note('enter:' + this.value)">
+<div id="tall"></div>
+<script>
+  const note = (text) => { document.getElementById("out").textContent += text + " "; };
+  document.addEventListener("contextmenu", (event) => { event.preventDefault(); note("context"); });
+  document.addEventListener("dblclick", () => note("double"));
+</script>
+</body></html>
