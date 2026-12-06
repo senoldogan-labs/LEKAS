@@ -1,14 +1,15 @@
-"""Live evals, pure part: scenario files and scoring one run.
+"""Live evals, pure part: scenario files, scoring one run, and the report that compares two sets of runs.
 
 A scenario is a prompt plus checks. A run is scored from its ordered events, each stamped with the seconds since the
 run started (the adapter in `lekas.evals` measures them). Nothing here reads a file, a clock or the network.
 """
 
 import re
+import statistics
 import tomllib
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from lekas.core.runs import DeltaEvent, FinishedEvent, LimitEvent, RunEvent, ToolDoneEvent, ToolEvent
 
@@ -261,3 +262,121 @@ def score(scenario: Scenario, events: list[TimedEvent]) -> RunResult:
         tool_calls=_count(called),
         failed_tool_calls=_count(failed_tools),
     )
+
+
+class ScenarioReport(_Frozen):
+    """All the runs of one scenario: pass counts, medians and tool counts."""
+
+    name: str
+    runs: int
+    passed_runs: int
+    failed_checks: dict[str, int]
+    median_turns: float
+    median_total_s: float
+    median_first_tool_s: float | None
+    median_first_delta_s: float | None
+    median_cost_usd: float | None
+    tool_calls: dict[str, int]
+    failed_tool_calls: dict[str, int]
+
+
+class Report(_Frozen):
+    """A whole eval session, one entry per scenario."""
+
+    scenarios: list[ScenarioReport]
+
+
+def _median(values: list[float | None]) -> float | None:
+    known = [v for v in values if v is not None]
+    return statistics.median(known) if known else None
+
+
+def _sum_counts(counts: list[dict[str, int]]) -> dict[str, int]:
+    names = [name for each in counts for name, times in each.items() for _ in range(times)]
+    return _count(names)
+
+
+def _scenario_report(name: str, runs: list[RunResult]) -> ScenarioReport:
+    failed = [f.check for r in runs for f in r.failed]
+    return ScenarioReport(
+        name=name,
+        runs=len(runs),
+        passed_runs=sum(1 for r in runs if not r.failed),
+        failed_checks=_count(failed),
+        median_turns=statistics.median(r.turns for r in runs),
+        median_total_s=statistics.median(r.total_s for r in runs),
+        median_first_tool_s=_median([r.first_tool_s for r in runs]),
+        median_first_delta_s=_median([r.first_delta_s for r in runs]),
+        median_cost_usd=_median([r.cost_usd for r in runs]),
+        tool_calls=_sum_counts([r.tool_calls for r in runs]),
+        failed_tool_calls=_sum_counts([r.failed_tool_calls for r in runs]),
+    )
+
+
+def build_report(results: list[RunResult]) -> Report:
+    """Group run results by scenario (in order of first appearance) into a report."""
+    names = list(dict.fromkeys(r.scenario for r in results))
+    return Report(scenarios=[_scenario_report(n, [r for r in results if r.scenario == n]) for n in names])
+
+
+def parse_report(source: str, text: str) -> Report:
+    """Read a report from JSON text; `source` (a path) goes into the error."""
+    try:
+        return TypeAdapter(Report).validate_json(text)
+    except ValidationError as error:
+        message = f"{source}: not a report: {error}"
+        raise ScenarioError(message) from error
+
+
+def _cell(value: float | None, width: int, places: int) -> str:
+    return f"{'-' if value is None else f'{value:.{places}f}':>{width}}"
+
+
+def table(report: Report) -> str:
+    """The report as a fixed-width text table."""
+    width = max([len("scenario"), *(len(s.name) for s in report.scenarios)])
+    columns = [("pass", 5), ("turns", 5), ("1st tool", 8), ("1st text", 8), ("total s", 7), ("cost $", 7)]
+    head = f"{'scenario':<{width}}  " + "  ".join(f"{name:>{size}}" for name, size in columns)
+    lines = [head, "-" * len(head)]
+    for s in report.scenarios:
+        passes = f"{s.passed_runs}/{s.runs}"
+        cells = [_cell(s.median_turns, 5, 1), _cell(s.median_first_tool_s, 8, 1), _cell(s.median_first_delta_s, 8, 1)]
+        cells += [_cell(s.median_total_s, 7, 1), _cell(s.median_cost_usd, 7, 3)]
+        lines.append(f"{s.name:<{width}}  {passes:>5}  " + "  ".join(cells))
+        lines += [f"{'':<{width}}  FAILED {check} ({times}x)" for check, times in s.failed_checks.items()]
+    return "\n".join(lines) + "\n"
+
+
+class Regression(_Frozen):
+    """A scenario that got worse than its baseline, and how."""
+
+    scenario: str
+    reasons: list[str]
+
+
+def _grew(name: str, before: float, after: float, ratio: float) -> str | None:
+    return f"median {name} {before:.1f} -> {after:.1f}" if after > before * ratio else None
+
+
+def _regression(before: ScenarioReport, after: ScenarioReport, ratio: float) -> Regression | None:
+    reasons = [f"newly fails: {check}" for check in after.failed_checks if check not in before.failed_checks]
+    reasons += [
+        reason
+        for reason in (
+            _grew("time (s)", before.median_total_s, after.median_total_s, ratio),
+            _grew("turns", before.median_turns, after.median_turns, ratio),
+        )
+        if reason
+    ]
+    return Regression(scenario=after.name, reasons=reasons) if reasons else None
+
+
+def compare(baseline: Report, current: Report, ratio: float) -> list[Regression]:
+    """The scenarios of `current` that regressed against `baseline`.
+
+    A scenario regressed when a check fails that never failed in the baseline, or when its median time or turns grew
+    by more than `ratio` (1.25 means a quarter more). Scenarios missing from the baseline are new, not regressed.
+    """
+    before = {s.name: s for s in baseline.scenarios}
+    found = [_regression(before[s.name], s, ratio) for s in current.scenarios if s.name in before]
+    return [r for r in found if r is not None]
