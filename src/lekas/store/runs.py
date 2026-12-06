@@ -96,10 +96,14 @@ class RunStore:
             raise RuntimeError(message)
         return _SEQ_ROW.validate_python(tuple(row))[0]
 
-    async def events(self, run_id: str, after: int) -> list[NumberedEvent]:
-        """A run's events with a place greater than `after`, in order."""
-        query = "SELECT seq, body FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq"
-        async with self._open().execute(query, (run_id, after)) as cursor:
+    async def last_seq(self, run_id: str) -> int:
+        """The place of a run's newest event (its high-water mark), or -1 when it has none yet."""
+        return await self.next_seq(run_id) - 1
+
+    async def events(self, run_id: str, after: int, limit: int) -> list[NumberedEvent]:
+        """At most `limit` of a run's events with a place greater than `after`, in order (the primary key's index)."""
+        query = "SELECT seq, body FROM run_events WHERE run_id = ? AND seq > ? ORDER BY seq LIMIT ?"
+        async with self._open().execute(query, (run_id, after, limit)) as cursor:
             rows = await cursor.fetchall()
         pairs = [_EVENT_ROW.validate_python(tuple(row)) for row in rows]
         return [NumberedEvent(seq=seq, event=_EVENT.validate_json(body)) for seq, body in pairs]

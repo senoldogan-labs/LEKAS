@@ -18,6 +18,7 @@ def sse_frame(numbered: NumberedEvent) -> str:
 
 HEARTBEAT_SECONDS = 15.0  # the apps count a stream silent for 35 s as dead
 PING = ": ping\n\n"
+HIGH_WATER_HEADER = "X-Lekas-High-Water"  # the newest seq of the run when the stream opened (-1: no events yet)
 SSE_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}  # a reverse proxy must not buffer a stream
 
 

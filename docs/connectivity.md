@@ -24,6 +24,10 @@ iPhone / Mac app ── HTTPS (Tailscale serve, tailnet only) ── 127.0.0.1:8
 - **Run events** have a per-run, gap-free, increasing `seq` (store-assigned). `GET /runs/{id}/events?after=N`
   replays from the store, then follows live, without a gap or a duplicate at the seam. The SSE `id:` is the seq, so
   `Last-Event-ID` resumes too. The client keeps the last seq per open run and drops any event at or below it.
+- **Replay is paged:** the daemon captures the run's newest seq (its high-water mark), reads the store in pages of 500
+  rows by the `(run_id, seq)` index up to it, then drains live events with the same seq dedupe. A long run never
+  loads whole. The response carries `X-Lekas-High-Water: <seq>` (-1 for a run with no events): the client has caught
+  up once it holds that seq, and missed nothing when the header does not exceed its cursor.
 - **The run list** has its own cursor: every change to a run's summary (created, state, title) takes the next value
   of one global `revision`. `GET /changes?after=R` streams summaries changed after R. Global event ids are not used
   for ordering across runs: they are not meaningful between runs.
