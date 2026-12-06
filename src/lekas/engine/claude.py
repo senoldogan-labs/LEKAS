@@ -14,18 +14,7 @@ from claude_agent_sdk import ClaudeAgentOptions, McpServerConfig, query
 from lekas.core.runs import THINKING_STATUS, RunEvent, StatusEvent
 from lekas.engine.translate import run_events_of
 
-BUILT_IN_TOOLS: tuple[str, ...] = (
-    "Bash",
-    "Read",
-    "Edit",
-    "Write",
-    "Grep",
-    "Glob",
-    "WebSearch",
-    "WebFetch",
-    "Task",
-    "TodoWrite",
-)
+BUILT_IN_TOOLS = ("Bash", "Read", "Edit", "Write", "Grep", "Glob", "WebSearch", "WebFetch", "Task", "TodoWrite")
 
 
 def engine_options(
