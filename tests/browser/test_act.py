@@ -1,6 +1,7 @@
 """browser_act against real pages in headless Chromium: batches, change reports, blocked clicks and uploads."""
 
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -48,20 +49,55 @@ async def test_a_click_that_changes_nothing_says_so(session: BrowserSession, pag
     assert report.endswith("The outline did not change.")
 
 
-async def test_a_click_behind_a_dialog_fails_naming_the_dialog_and_stops_the_batch(
+async def test_a_click_behind_a_dialog_fails_fast_naming_the_dialog_and_stops_the_batch(
     session: BrowserSession, pages: Path
 ) -> None:
     view = await session.open((pages / "dialog.html").as_uri(), None)
     add = ref_of(view.outline, "Add to cart")
+    began = time.perf_counter()
     report = await session.act([Step(do="click", ref=add), Step(do="click", ref=add)], None)
+    assert time.perf_counter() - began < 1.0  # the action timeout is 2 s; a covered click does not wait for it
     first, header = report.splitlines()[:2]
-    assert first.startswith(f"1. click {add}: failed: ")
-    assert 'id="consent"' in first, first
+    assert first == f'1. click {add}: failed: covered by dialog "Cookies"; act on it first'
     assert header.startswith("[t1] Shop")  # the second step did not run
+    assert await session.page(None)[1].locator("[data-lekas-cover]").count() == 0  # the mark on the cover is gone
     accept = ref_of(view.outline, "Accept all")
     report = await session.act([Step(do="click", ref=accept), Step(do="click", ref=add)], None)
     assert report.endswith("Cart: 1 item")
     assert "Accept all" not in report
+
+
+async def test_a_check_behind_a_full_page_curtain_fails_fast_and_stops_the_batch(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "curtain.html").as_uri(), None)
+    box = ref_of(view.outline, "Subscribe")
+    began = time.perf_counter()
+    report = await session.act([Step(do="check", ref=box), Step(do="uncheck", ref=box)], None)
+    assert time.perf_counter() - began < 1.0
+    first, header = report.splitlines()[:2]
+    assert first == f"1. check {box}: failed: covered by Please wait; act on it first", first
+    assert header.startswith("[t1] Newsletter")
+
+
+async def test_a_click_waits_out_a_spinner_over_its_card_instead_of_failing(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "spinner.html").as_uri(), None)
+    began = time.perf_counter()
+    report = await session.act([Step(do="click", ref=ref_of(view.outline, "Pay"))], None)
+    assert time.perf_counter() - began > 0.7  # it waited for the spinner, which lasts 1 s
+    assert report.splitlines()[0].endswith(": ok"), report
+    assert "Paid" in report  # the page's own text "Not paid" has a lower-case p
+
+
+async def test_a_click_under_a_sticky_header_still_scrolls_out_from_under_it(
+    session: BrowserSession, pages: Path
+) -> None:
+    view = await session.open((pages / "sticky.html").as_uri(), None)
+    report = await session.act([Step(do="click", ref=ref_of(view.outline, "Buy now"))], None)
+    assert report.splitlines()[0].endswith(": ok")
+    assert "Bought" in report
 
 
 async def test_uploads_work_on_a_file_input_and_on_a_button_that_opens_the_chooser(
