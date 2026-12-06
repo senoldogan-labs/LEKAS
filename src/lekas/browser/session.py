@@ -12,7 +12,7 @@ from playwright.async_api import BrowserContext, Page
 from playwright.async_api import TimeoutError as PlaywrightTimeout
 
 from lekas.browser.act import StepLimits, run_step
-from lekas.core.act import Step, StepOutcome, act_report, check_steps
+from lekas.core.act import Step, StepOutcome, change_report, check_steps, outcome_lines
 from lekas.core.browser import PageView, page_view_text
 from lekas.core.outline import Outline, fit_outline, outline_lines, parse_snapshot
 
@@ -40,6 +40,7 @@ class Limits:
     partial_depth: int  # how many levels the partial snapshot of a heavy page keeps
     load_ms: float  # how long opening waits for the page's load event after its DOM is ready
     steps: StepLimits  # how long an act step waits for its element, and how long a click is watched
+    read_chars: int  # how much text one read_text answer holds
 
 
 class BrowserSession:
@@ -52,6 +53,18 @@ class BrowserSession:
         self._ids = (f"t{n}" for n in itertools.count(1))
         self._last: str | None = None
         self._outlines: dict[str, list[str]] = {}  # the outline each tab showed last, to report what an act changed
+        context.on("page", self._adopt_popup)
+
+    async def _adopt_popup(self, page: Page) -> None:
+        """A tab opened by one of this run's tabs (a popup, a target=_blank link) belongs to the run too."""
+        opener = await page.opener()
+        if opener is not None and opener in self._tabs.values():
+            self._tabs[next(self._ids)] = page
+
+    @property
+    def read_chars(self) -> int:
+        """How much text one read_text answer holds."""
+        return self._limits.read_chars
 
     def page(self, tab: str | None) -> tuple[str, Page]:
         """The tab of the given id, or the tab used last; raises when there is none."""
@@ -101,15 +114,20 @@ class BrowserSession:
         """Run a batch of steps, stopping at the first failure; report each step and what changed on the page."""
         check_steps(steps)
         tab_id, page = self.page(tab)
-        before = self._outlines.get(tab_id) or (await self.view(tab_id)).outline.split("\n")
+        before = await self._last_outline(tab_id)
         outcomes: list[StepOutcome] = []
         for step in steps:
             outcomes.append(await run_step(page, step, self._limits.steps))
             if outcomes[-1].failed:
                 break
+        return await self._report(tab_id, outcome_lines(outcomes), before)
+
+    async def _last_outline(self, tab_id: str) -> list[str]:
+        return self._outlines.get(tab_id) or (await self.view(tab_id)).outline.split("\n")
+
+    async def _report(self, tab_id: str, lead: list[str], before: list[str]) -> str:
         view = await self.view(tab_id)
-        header = page_view_text(view).split("\n", 1)[0]
-        return act_report(outcomes, header, before, view.outline.split("\n"))
+        return change_report(lead, page_view_text(view).split("\n", 1)[0], before, view.outline.split("\n"))
 
     async def _partial(self, page: Page) -> str:
         try:
@@ -120,6 +138,18 @@ class BrowserSession:
             limits = self._limits
             message = f"{page.url}: no outline in {limits.snapshot_ms:.0f} ms, even at depth {limits.partial_depth}"
             raise SnapshotTimeoutError(message) from error
+
+    def tabs_text(self) -> str:
+        """This run's open tabs, one line each; the one used last is marked with ``*``."""
+        lines = [f"[{t}]{'*' if t == self._last else ''} {p.url}" for t, p in self._tabs.items() if not p.is_closed()]
+        return "\n".join(lines) or "No open tabs in this run."
+
+    async def close_tab(self, tab: str) -> None:
+        """Close one tab this run opened."""
+        tab_id, page = self.page(tab)
+        await page.close()
+        del self._tabs[tab_id]
+        self._last = next(iter(self._open_ids()), None)
 
     async def close(self) -> None:
         """Close every tab this run opened, and only those."""
