@@ -69,6 +69,20 @@ class Quartz(Protocol):
     def CGImageDestinationFinalize(self, destination: CFObject) -> bool: ...
 
 
+class ApplicationServices(Protocol):
+    def AXIsProcessTrusted(self) -> bool: ...
+
+    def AXUIElementCreateApplication(self, pid: int) -> CFObject: ...
+
+    def AXUIElementCopyAttributeValue(
+        self, element: CFObject, attribute: str, out: None
+    ) -> tuple[int, CFObject | Sequence[CFObject] | None]: ...
+
+    def AXUIElementCopyMultipleAttributeValues(
+        self, element: CFObject, attributes: Sequence[str], options: int, out: None
+    ) -> tuple[int, Sequence[object] | None]: ...
+
+
 @cache
 def appkit() -> AppKit:
     """AppKit, imported on first use."""
@@ -79,3 +93,9 @@ def appkit() -> AppKit:
 def quartz() -> Quartz:
     """Quartz (Core Graphics and ImageIO), imported on first use."""
     return cast(Quartz, importlib.import_module("Quartz"))
+
+
+@cache
+def application_services() -> ApplicationServices:
+    """ApplicationServices (the Accessibility API), imported on first use."""
+    return cast(ApplicationServices, importlib.import_module("ApplicationServices"))
